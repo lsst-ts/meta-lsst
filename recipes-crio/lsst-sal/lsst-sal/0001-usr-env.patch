@@ -1,0 +1,10 @@
+diff --git a/lsstsal/scripts/update_ts_xml_dictionary.tcl b/lsstsal/scripts/update_ts_xml_dictionary.tcl
+index c1a2aa97..0300c07e 100755
+--- a/lsstsal/scripts/update_ts_xml_dictionary.tcl
++++ b/lsstsal/scripts/update_ts_xml_dictionary.tcl
+@@ -1,4 +1,4 @@
+-#!/bin/env tclsh
++#!/usr/bin/env tclsh
+ ## \file update_ts_xml_dictionary.tcl
+ # \brief This contains procedures to work woth SALSubsystems.xml
+ #
