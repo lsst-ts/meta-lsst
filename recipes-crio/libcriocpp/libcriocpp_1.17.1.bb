@@ -7,10 +7,10 @@
 LICENSE = "GPL-3.0-only"
 LIC_FILES_CHKSUM = "file://LICENSE;md5=d32239bcb673463ab874e80d47fae504"
 
-SRC_URI = "git://github.com/lsst-ts/ts_cRIOcpp;protocol=https;branch=tickets/SSW-3262"
+SRC_URI = "git://github.com/lsst-ts/ts_cRIOcpp;protocol=https;branch=main"
 
 # Modify these as desired
-PV = "1.17+git"
+PV = "1.17.1+git"
 SRCREV = "f0b5ee43a6dabf65b98034df5bc476fca86595c3"
 
 S = "${WORKDIR}/git"
