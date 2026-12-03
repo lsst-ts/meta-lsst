@@ -1,0 +1,678 @@
+diff --git a/cpp_tests/Makefile b/cpp_tests/Makefile
+index f79682bf..875d5ab1 100644
+--- a/cpp_tests/Makefile
++++ b/cpp_tests/Makefile
+@@ -19,14 +19,8 @@ CFLAGS := \
+ 
+ SAL_LIB_PREFIX ?= $(if $(LSST_SAL_PREFIX),$(LSST_SAL_PREFIX),$(CONDA_PREFIX))
+ 
+-# libschemaregistry replaces libserdes. Because libschemaregistry is a static
+-# archive, its vcpkg-built transitive deps (abseil, cpr, curl, compression)
+-# must be linked explicitly. These archives reference each other's symbols, so
+-# --start-group/--end-group makes the linker re-scan them until all the
+-# cross-references resolve, regardless of order. LIBSCHEMAREGISTRY_VCPKG_LIB
+-# defaults to the SAL prefix.
+-LIBSCHEMAREGISTRY_VCPKG_LIB ?= $(SAL_LIB_PREFIX)/lib
+-LIBSCHEMAREGISTRY_LDLIBS = -Wl,--start-group $(SAL_LIB_PREFIX)/lib/libschemaregistry.a $(wildcard $(LIBSCHEMAREGISTRY_VCPKG_LIB)/libabsl_*.a) $(LIBSCHEMAREGISTRY_VCPKG_LIB)/libcpr.a $(LIBSCHEMAREGISTRY_VCPKG_LIB)/libcurl.a $(LIBSCHEMAREGISTRY_VCPKG_LIB)/libz.a $(LIBSCHEMAREGISTRY_VCPKG_LIB)/libbz2.a $(LIBSCHEMAREGISTRY_VCPKG_LIB)/liblzma.a $(LIBSCHEMAREGISTRY_VCPKG_LIB)/libzstd.a -Wl,--end-group
++# Libraries must be installed in standard paths, otherwise cross compiling will not work.
++LIBSCHEMAREGISTRY_LDLIBS = -Wl,--start-group -lschemaregistry $(wildcard libabsl_*.a) -lcpr -lcurl -lz -lbz2 -llzma -lzstd -Wl,--end-group
+ 
+ LIBS := -L/usr/local/lib64 -lCatch2Main -lCatch2 -L${SAL_WORK_DIR}/lib -lSAL_Test -lSAL_Script \
+ 	-ldl -lrt -lpthread -L$(SAL_LIB_PREFIX)/lib -L/usr/lib64/boost1.78 -lboost_filesystem -lboost_iostreams \
+diff --git a/lsstsal/scripts/code/templates/Makefile.sacpp_KafkaTestWithSalobj b/lsstsal/scripts/code/templates/Makefile.sacpp_KafkaTestWithSalobj
+index 50bb6eb9..ce53b424 100644
+--- a/lsstsal/scripts/code/templates/Makefile.sacpp_KafkaTestWithSalobj
++++ b/lsstsal/scripts/code/templates/Makefile.sacpp_KafkaTestWithSalobj
+@@ -9,8 +9,8 @@ OBJEXT        = .o
+ SHLIBEXT      = .so
+ OUTPUT_OPTION = -o "$@"
+ COMPILE.c     = $(CC) $(CFLAGS) $(CPPFLAGS) -c
+-COMPILE.cc    = $(CXX) $(CCFLAGS) $(CPPFLAGS) -c
+-LDFLAGS       = -fPIC -L"." -L"$(LSST_SAL_PREFIX)/lib" -L"$(CONDA_PREFIX)/lib" -Wl,-rpath,\$$ORIGIN -L"$(SAL_WORK_DIR)/lib"
++COMPILE.cc    = $(CXX) $(CXXFLAGS) $(CCFLAGS) $(CPPFLAGS) -c
++LDFLAGS       = -fPIC -Wl,-rpath,\$$ORIGIN
+ CCC           = $(CXX)
+ MAKEFILE      = Makefile.sacpp_TestWithSalobj
+ DEPENDENCIES  = 
+@@ -28,17 +28,8 @@ EXEEXT        =
+ LIBPREFIX     = lib
+ LIBSUFFIX     = 
+ GENFLAGS      = -g
+-# libschemaregistry replaces libserdes. Because libschemaregistry is a static
+-# archive, its vcpkg-built transitive deps (abseil, cpr, curl, ssl, boost,
+-# compression) must be linked explicitly. These archives reference each
+-# other's symbols, so their order on the link line matters to the linker;
+-# --start-group/--end-group makes the linker re-scan them until all those
+-# cross-references resolve, so the order among them no longer matters.
+-# LIBSCHEMAREGISTRY_VCPKG_LIB defaults to the SAL prefix; until the build
+-# helper copies the vcpkg deps there, override it to the vcpkg_installed lib
+-# dir.
+-LIBSCHEMAREGISTRY_VCPKG_LIB ?= $(LSST_SAL_PREFIX)/lib
+-LIBSCHEMAREGISTRY_LDLIBS = -Wl,--start-group $(LSST_SAL_PREFIX)/lib/libschemaregistry.a $(wildcard $(LIBSCHEMAREGISTRY_VCPKG_LIB)/libabsl_*.a) $(LIBSCHEMAREGISTRY_VCPKG_LIB)/libcpr.a $(LIBSCHEMAREGISTRY_VCPKG_LIB)/libcurl.a $(LIBSCHEMAREGISTRY_VCPKG_LIB)/libz.a $(LIBSCHEMAREGISTRY_VCPKG_LIB)/libbz2.a $(LIBSCHEMAREGISTRY_VCPKG_LIB)/liblzma.a $(LIBSCHEMAREGISTRY_VCPKG_LIB)/libzstd.a -Wl,--end-group
++# Libraries must be installed in standard paths, otherwise cross compiling will not work.
++LIBSCHEMAREGISTRY_LDLIBS = -Wl,--start-group -lschemaregistry $(shell pkg-config --libs absl_flat_hash_map absl_raw_hash_set absl_strings absl_status) -lcpr -lcurl -lz -lbz2 -llzma -lzstd -Wl,--end-group
+ LDLIBS        = -ldl -lrt -lpthread -lboost_filesystem -lboost_iostreams -lboost_program_options -lboost_regex -lboost_system -lsnappy $(LIBSCHEMAREGISTRY_LDLIBS) -lrdkafka++ -lrdkafka -lavrocpp -lsasl2 -lssl -lcrypto -llz4
+ OBJS          =  .obj/sacpp_TestWithSalobj$(OBJEXT) .obj/SAL_Test$(OBJEXT)
+ SRC           =  ../src/sacpp_TestWithSalobj.cpp ../src/SAL_Test.cpp
+diff --git a/lsstsal/scripts/code/templates/Makefile.sacpp_SALKafka_pub.template b/lsstsal/scripts/code/templates/Makefile.sacpp_SALKafka_pub.template
+index a5ec422e..1d6b3b4a 100644
+--- a/lsstsal/scripts/code/templates/Makefile.sacpp_SALKafka_pub.template
++++ b/lsstsal/scripts/code/templates/Makefile.sacpp_SALKafka_pub.template
+@@ -11,8 +11,7 @@ CPPFLAGS      = $(PICFLAGS) $(GENFLAGS) -fpermissive -g $(SAL_CPPFLAGS) -D_REENT
+ OBJEXT        = .o
+ OUTPUT_OPTION = -o "$@"
+ COMPILE.c     = $(CC) $(CFLAGS) $(CPPFLAGS) -c
+-COMPILE.cc    = $(CXX) $(CCFLAGS) $(CPPFLAGS) -c
+-LDFLAGS       = -L"." -L"$(LSST_SAL_PREFIX)/lib" -L"$(CONDA_PREFIX)/lib" -L"$(SAL_WORK_DIR)/lib"
++COMPILE.cc    = $(CXX) $(CXXFLAGS) $(CCFLAGS) $(CPPFLAGS) -c
+ CCC           = $(CXX)
+ MAKEFILE      = Makefile.sacpp_SALData_pub
+ DEPENDENCIES  = 
+@@ -31,17 +30,8 @@ EXEEXT        =
+ LIBPREFIX     = lib
+ LIBSUFFIX     = 
+ GENFLAGS      = -g
+-# libschemaregistry replaces libserdes. Because libschemaregistry is a static
+-# archive, its vcpkg-built transitive deps (abseil, cpr, curl, ssl, boost,
+-# compression) must be linked explicitly. These archives reference each
+-# other's symbols, so their order on the link line matters to the linker;
+-# --start-group/--end-group makes the linker re-scan them until all those
+-# cross-references resolve, so the order among them no longer matters.
+-# LIBSCHEMAREGISTRY_VCPKG_LIB defaults to the SAL prefix; until the build
+-# helper copies the vcpkg deps there, override it to the vcpkg_installed lib
+-# dir.
+-LIBSCHEMAREGISTRY_VCPKG_LIB ?= $(LSST_SAL_PREFIX)/lib
+-LIBSCHEMAREGISTRY_LDLIBS = -Wl,--start-group $(LSST_SAL_PREFIX)/lib/libschemaregistry.a $(wildcard $(LIBSCHEMAREGISTRY_VCPKG_LIB)/libabsl_*.a) $(LIBSCHEMAREGISTRY_VCPKG_LIB)/libcpr.a $(LIBSCHEMAREGISTRY_VCPKG_LIB)/libcurl.a $(LIBSCHEMAREGISTRY_VCPKG_LIB)/libz.a $(LIBSCHEMAREGISTRY_VCPKG_LIB)/libbz2.a $(LIBSCHEMAREGISTRY_VCPKG_LIB)/liblzma.a $(LIBSCHEMAREGISTRY_VCPKG_LIB)/libzstd.a -Wl,--end-group
++# Libraries must be installed in standard paths, otherwise cross compiling will not work.
++LIBSCHEMAREGISTRY_LDLIBS = -Wl,--start-group -lschemaregistry $(shell pkg-config --libs absl_flat_hash_map absl_raw_hash_set absl_strings absl_status) -lcpr -lcurl -lz -lbz2 -llzma -lzstd -Wl,--end-group
+ LDLIBS        = -ldl -lrt -lpthread -lboost_filesystem -lboost_iostreams -lboost_program_options -lboost_regex -lboost_system -lsnappy $(LIBSCHEMAREGISTRY_LDLIBS) -lrdkafka++ -lrdkafka -lavrocpp -lsasl2 -lssl -lcrypto -llz4
+ OBJS          = .obj/SAL_SALSubsys$(OBJEXT) .obj/SALDataDataPublisher$(OBJEXT)
+ SRC           =  ../src/SAL_SALSubsys.cpp ../src/SALDataDataPublisher.cpp
+@@ -56,8 +46,7 @@ CPPFLAGS      = $(PICFLAGS) $(GENFLAGS) $(SAL_CPPFLAGS) -D_REENTRANT -Wall -I"."
+ OBJEXT        = .o
+ OUTPUT_OPTION = -o "$@"
+ COMPILE.c     = $(CC) $(CFLAGS) $(CPPFLAGS) -c
+-COMPILE.cc    = $(CXX) $(CCFLAGS) $(CPPFLAGS) -c
+-LDFLAGS       = -L"." 
++COMPILE.cc    = $(CXX) $(CXXFLAGS) $(CCFLAGS) $(CPPFLAGS) -c
+ CCC           = $(CXX)
+ MAKEFILE      = Makefile.sacpp_SAL_pub
+ DEPENDENCIES  =
+diff --git a/lsstsal/scripts/code/templates/Makefile.sacpp_SALKafka_sub.template b/lsstsal/scripts/code/templates/Makefile.sacpp_SALKafka_sub.template
+index 46046c1e..a9517472 100644
+--- a/lsstsal/scripts/code/templates/Makefile.sacpp_SALKafka_sub.template
++++ b/lsstsal/scripts/code/templates/Makefile.sacpp_SALKafka_sub.template
+@@ -11,8 +11,7 @@ CPPFLAGS      = $(PICFLAGS) $(GENFLAGS) -fpermissive -g $(SAL_CPPFLAGS) -D_REENT
+ OBJEXT        = .o
+ OUTPUT_OPTION = -o "$@"
+ COMPILE.c     = $(CC) $(CFLAGS) $(CPPFLAGS) -c
+-COMPILE.cc    = $(CXX) $(CCFLAGS) $(CPPFLAGS) -c
+-LDFLAGS       = -L"." -L"$(LSST_SAL_PREFIX)/lib" -L"$(CONDA_PREFIX)/lib" -L"$(SAL_WORK_DIR)/lib"
++COMPILE.cc    = $(CXX) $(CXXFLAGS) $(CCFLAGS) $(CPPFLAGS) -c
+ CCC           = $(CXX)
+ MAKEFILE      = Makefile.sacpp_SALData_sub
+ DEPENDENCIES  =
+@@ -31,17 +30,8 @@ EXEEXT        =
+ LIBPREFIX     = lib
+ LIBSUFFIX     = 
+ GENFLAGS      = -g
+-# libschemaregistry replaces libserdes. Because libschemaregistry is a static
+-# archive, its vcpkg-built transitive deps (abseil, cpr, curl, ssl, boost,
+-# compression) must be linked explicitly. These archives reference each
+-# other's symbols, so their order on the link line matters to the linker;
+-# --start-group/--end-group makes the linker re-scan them until all those
+-# cross-references resolve, so the order among them no longer matters.
+-# LIBSCHEMAREGISTRY_VCPKG_LIB defaults to the SAL prefix; until the build
+-# helper copies the vcpkg deps there, override it to the vcpkg_installed lib
+-# dir.
+-LIBSCHEMAREGISTRY_VCPKG_LIB ?= $(LSST_SAL_PREFIX)/lib
+-LIBSCHEMAREGISTRY_LDLIBS = -Wl,--start-group $(LSST_SAL_PREFIX)/lib/libschemaregistry.a $(wildcard $(LIBSCHEMAREGISTRY_VCPKG_LIB)/libabsl_*.a) $(LIBSCHEMAREGISTRY_VCPKG_LIB)/libcpr.a $(LIBSCHEMAREGISTRY_VCPKG_LIB)/libcurl.a $(LIBSCHEMAREGISTRY_VCPKG_LIB)/libz.a $(LIBSCHEMAREGISTRY_VCPKG_LIB)/libbz2.a $(LIBSCHEMAREGISTRY_VCPKG_LIB)/liblzma.a $(LIBSCHEMAREGISTRY_VCPKG_LIB)/libzstd.a -Wl,--end-group
++# Libraries must be installed in standard paths, otherwise cross compiling will not work.
++LIBSCHEMAREGISTRY_LDLIBS = -Wl,--start-group -lschemaregistry $(shell pkg-config --libs absl_flat_hash_map absl_raw_hash_set absl_strings absl_status) -lcpr -lcurl -lz -lbz2 -llzma -lzstd -Wl,--end-group
+ LDLIBS        = -ldl -lrt -lpthread -lboost_filesystem -lboost_iostreams -lboost_program_options -lboost_regex -lboost_system -lsnappy $(LIBSCHEMAREGISTRY_LDLIBS) -lrdkafka++ -lrdkafka -lavrocpp -lsasl2 -lssl -lcrypto -llz4
+ OBJS          =  .obj/SAL_SALSubsys$(OBJEXT) .obj/SALDataDataSubscriber$(OBJEXT)
+ SRC           = ../src/SAL_SALSubsys.cpp ../src/SALDataDataSubscriber.cpp
+@@ -56,8 +46,7 @@ CPPFLAGS      = $(PICFLAGS) $(GENFLAGS) $(SAL_CPPFLAGS) -D_REENTRANT -Wall -I"."
+ OBJEXT        = .o
+ OUTPUT_OPTION = -o "$@"
+ COMPILE.c     = $(CC) $(CFLAGS) $(CPPFLAGS) -c
+-COMPILE.cc    = $(CXX) $(CCFLAGS) $(CPPFLAGS) -c
+-LDFLAGS       = -L"."  -L$(SAL_WORK_DIR)/lib
++COMPILE.cc    = $(CXX) $(CXXFLAGS) $(CCFLAGS) $(CPPFLAGS) -c
+ CCC           = $(CXX)
+ MAKEFILE      = Makefile.sacpp_SAL_sub
+ DEPENDENCIES  =
+diff --git a/lsstsal/scripts/code/templates/Makefile.sacpp_SALKafka_testcommands.template b/lsstsal/scripts/code/templates/Makefile.sacpp_SALKafka_testcommands.template
+index 97b83db6..a5843b07 100644
+--- a/lsstsal/scripts/code/templates/Makefile.sacpp_SALKafka_testcommands.template
++++ b/lsstsal/scripts/code/templates/Makefile.sacpp_SALKafka_testcommands.template
+@@ -11,8 +11,7 @@ CPPFLAGS      = $(PICFLAGS) $(GENFLAGS) -fpermissive -g $(SAL_CPPFLAGS) -D_REENT
+ OBJEXT        = .o
+ OUTPUT_OPTION = -o "$@"
+ COMPILE.c     = $(CC) $(CFLAGS) $(CPPFLAGS) -c
+-COMPILE.cc    = $(CXX) $(CCFLAGS) $(CPPFLAGS) -c
+-LDFLAGS       = -L"."  -L"$(LSST_SAL_PREFIX)/lib" -L"$(CONDA_PREFIX)/lib" -L"$(SAL_WORK_DIR)/lib"
++COMPILE.cc    = $(CXX) $(CXXFLAGS) $(CCFLAGS) $(CPPFLAGS) -c
+ CCC           = $(CXX)
+ MAKEFILE      = Makefile.sacpp_SAL_testcommands
+ DEPENDENCIES  = 
+@@ -32,17 +31,8 @@ EXEEXT        =
+ LIBPREFIX     = lib
+ LIBSUFFIX     = 
+ GENFLAGS      = -g
+-# libschemaregistry replaces libserdes. Because libschemaregistry is a static
+-# archive, its vcpkg-built transitive deps (abseil, cpr, curl, ssl, boost,
+-# compression) must be linked explicitly. These archives reference each
+-# other's symbols, so their order on the link line matters to the linker;
+-# --start-group/--end-group makes the linker re-scan them until all those
+-# cross-references resolve, so the order among them no longer matters.
+-# LIBSCHEMAREGISTRY_VCPKG_LIB defaults to the SAL prefix; until the build
+-# helper copies the vcpkg deps there, override it to the vcpkg_installed lib
+-# dir.
+-LIBSCHEMAREGISTRY_VCPKG_LIB ?= $(LSST_SAL_PREFIX)/lib
+-LIBSCHEMAREGISTRY_LDLIBS = -Wl,--start-group $(LSST_SAL_PREFIX)/lib/libschemaregistry.a $(wildcard $(LIBSCHEMAREGISTRY_VCPKG_LIB)/libabsl_*.a) $(LIBSCHEMAREGISTRY_VCPKG_LIB)/libcpr.a $(LIBSCHEMAREGISTRY_VCPKG_LIB)/libcurl.a $(LIBSCHEMAREGISTRY_VCPKG_LIB)/libz.a $(LIBSCHEMAREGISTRY_VCPKG_LIB)/libbz2.a $(LIBSCHEMAREGISTRY_VCPKG_LIB)/liblzma.a $(LIBSCHEMAREGISTRY_VCPKG_LIB)/libzstd.a -Wl,--end-group
++# Libraries must be installed in standard paths, otherwise cross compiling will not work.
++LIBSCHEMAREGISTRY_LDLIBS = -Wl,--start-group -lschemaregistry $(shell pkg-config --libs absl_flat_hash_map absl_raw_hash_set absl_strings absl_status) -lcpr -lcurl -lz -lbz2 -llzma -lzstd -Wl,--end-group
+ LDLIBS        = -ldl -lrt -lpthread -lboost_filesystem -lboost_iostreams -lboost_program_options -lboost_regex -lboost_system -lsnappy $(LIBSCHEMAREGISTRY_LDLIBS) -lrdkafka++ -lrdkafka -lavrocpp -lsasl2 -lssl -lcrypto -llz4
+ LINK.cc       = $(LD) $(LDFLAGS)
+ EXPORTFLAGS   = 
+@@ -55,8 +45,7 @@ CPPFLAGS      = $(PICFLAGS) $(GENFLAGS) $(SAL_CPPFLAGS) -D_REENTRANT -Wall -I"."
+ OBJEXT        = .o
+ OUTPUT_OPTION = -o "$@"
+ COMPILE.c     = $(CC) $(CFLAGS) $(CPPFLAGS) -c
+-COMPILE.cc    = $(CXX) $(CCFLAGS) $(CPPFLAGS) -c
+-LDFLAGS       = -L"." 
++COMPILE.cc    = $(CXX) $(CXXFLAGS) $(CCFLAGS) $(CPPFLAGS) -c
+ CCC           = $(CXX)
+ MAKEFILE      = Makefile.sacpp_SAL_testcommands
+ DEPENDENCIES  =
+diff --git a/lsstsal/scripts/code/templates/Makefile.sacpp_SALKafka_testevents.template b/lsstsal/scripts/code/templates/Makefile.sacpp_SALKafka_testevents.template
+index 93cc3012..92cdb97f 100644
+--- a/lsstsal/scripts/code/templates/Makefile.sacpp_SALKafka_testevents.template
++++ b/lsstsal/scripts/code/templates/Makefile.sacpp_SALKafka_testevents.template
+@@ -11,8 +11,7 @@ CPPFLAGS      = $(PICFLAGS) $(GENFLAGS) -fpermissive -g $(SAL_CPPFLAGS) -D_REENT
+ OBJEXT        = .o
+ OUTPUT_OPTION = -o "$@"
+ COMPILE.c     = $(CC) $(CFLAGS) $(CPPFLAGS) -c
+-COMPILE.cc    = $(CXX) $(CCFLAGS) $(CPPFLAGS) -c
+-LDFLAGS       = -L"."  -L"$(LSST_SAL_PREFIX)/lib" -L"$(CONDA_PREFIX)/lib" -L"$(SAL_WORK_DIR)/lib"
++COMPILE.cc    = $(CXX) $(CXXFLAGS) $(CCFLAGS) $(CPPFLAGS) -c
+ CCC           = $(CXX)
+ MAKEFILE      = Makefile.sacpp_SAL_testevents
+ DEPENDENCIES  =
+@@ -32,17 +31,8 @@ EXEEXT        =
+ LIBPREFIX     = lib
+ LIBSUFFIX     = 
+ GENFLAGS      = -g
+-# libschemaregistry replaces libserdes. Because libschemaregistry is a static
+-# archive, its vcpkg-built transitive deps (abseil, cpr, curl, ssl, boost,
+-# compression) must be linked explicitly. These archives reference each
+-# other's symbols, so their order on the link line matters to the linker;
+-# --start-group/--end-group makes the linker re-scan them until all those
+-# cross-references resolve, so the order among them no longer matters.
+-# LIBSCHEMAREGISTRY_VCPKG_LIB defaults to the SAL prefix; until the build
+-# helper copies the vcpkg deps there, override it to the vcpkg_installed lib
+-# dir.
+-LIBSCHEMAREGISTRY_VCPKG_LIB ?= $(LSST_SAL_PREFIX)/lib
+-LIBSCHEMAREGISTRY_LDLIBS = -Wl,--start-group $(LSST_SAL_PREFIX)/lib/libschemaregistry.a $(wildcard $(LIBSCHEMAREGISTRY_VCPKG_LIB)/libabsl_*.a) $(LIBSCHEMAREGISTRY_VCPKG_LIB)/libcpr.a $(LIBSCHEMAREGISTRY_VCPKG_LIB)/libcurl.a $(LIBSCHEMAREGISTRY_VCPKG_LIB)/libz.a $(LIBSCHEMAREGISTRY_VCPKG_LIB)/libbz2.a $(LIBSCHEMAREGISTRY_VCPKG_LIB)/liblzma.a $(LIBSCHEMAREGISTRY_VCPKG_LIB)/libzstd.a -Wl,--end-group
++# Libraries must be installed in standard paths, otherwise cross compiling will not work.
++LIBSCHEMAREGISTRY_LDLIBS = -Wl,--start-group -lschemaregistry $(shell pkg-config --libs absl_flat_hash_map absl_raw_hash_set absl_strings absl_status) -lcpr -lcurl -lz -lbz2 -llzma -lzstd -Wl,--end-group
+ LDLIBS        = -ldl -lrt -lpthread -lboost_filesystem -lboost_iostreams -lboost_program_options -lboost_regex -lboost_system -lsnappy $(LIBSCHEMAREGISTRY_LDLIBS) -lrdkafka++ -lrdkafka -lavrocpp -lsasl2 -lssl -lcrypto -llz4
+ LINK.cc       = $(LD) $(LDFLAGS)
+ EXPORTFLAGS   = 
+@@ -55,8 +45,7 @@ CPPFLAGS      = $(PICFLAGS) $(GENFLAGS) $(SAL_CPPFLAGS) -D_REENTRANT -Wall -I"."
+ OBJEXT        = .o
+ OUTPUT_OPTION = -o "$@"
+ COMPILE.c     = $(CC) $(CFLAGS) $(CPPFLAGS) -c
+-COMPILE.cc    = $(CXX) $(CCFLAGS) $(CPPFLAGS) -c
+-LDFLAGS       = -L"." 
++COMPILE.cc    = $(CXX) $(CXXFLAGS) $(CCFLAGS) $(CPPFLAGS) -c
+ CCC           = $(CXX)
+ MAKEFILE      = Makefile.sacpp_SAL_testevents
+ DEPENDENCIES  =
+diff --git a/lsstsal/scripts/code/templates/deprecated/Makefile.sacpp_SAL_client.template b/lsstsal/scripts/code/templates/deprecated/Makefile.sacpp_SAL_client.template
+index 9bff1d4b..19a1e096 100644
+--- a/lsstsal/scripts/code/templates/deprecated/Makefile.sacpp_SAL_client.template
++++ b/lsstsal/scripts/code/templates/deprecated/Makefile.sacpp_SAL_client.template
+@@ -11,8 +11,8 @@ CPPFLAGS      = $(PICFLAGS) $(GENFLAGS) -g $(SAL_CPPFLAGS) -D_REENTRANT -Wall -I
+ OBJEXT        = .o
+ OUTPUT_OPTION = -o "$@"
+ COMPILE.c     = $(CC) $(CFLAGS) $(CPPFLAGS) -c
+-COMPILE.cc    = $(CXX) $(CCFLAGS) $(CPPFLAGS) -c
+-LDFLAGS       = -L"." -L"$(OSPL_HOME)/lib" -Wl,-rpath,\$$ORIGIN -Wl,-rpath,\$$ORIGIN/$(OSPL_HOME)/lib -L"$(SAL_WORK_DIR)/lib"
++COMPILE.cc    = $(CXX) $(CXXFLAGS) $(CCFLAGS) $(CPPFLAGS) -c
++LDFLAGS       = -Wl,-rpath,\$$ORIGIN
+ CCC           = $(CXX)
+ MAKEFILE      = Makefile.sacpp_SALCLIENT
+ DEPENDENCIES  =
+@@ -45,8 +45,8 @@ CPPFLAGS      = $(PICFLAGS) $(GENFLAGS) $(SAL_CPPFLAGS) -D_REENTRANT -Wall -I"."
+ OBJEXT        = .o
+ OUTPUT_OPTION = -o "$@"
+ COMPILE.c     = $(CC) $(CFLAGS) $(CPPFLAGS) -c
+-COMPILE.cc    = $(CXX) $(CCFLAGS) $(CPPFLAGS) -c
+-LDFLAGS       = -L"." -L"$(OSPL_HOME)/lib" -Wl,-rpath,\$$ORIGIN -Wl,-rpath,\$$ORIGIN/$(OSPL_HOME)/lib -L$(SAL_WORK_DIR)/lib
++COMPILE.cc    = $(CXX) $(CXXFLAGS) $(CCFLAGS) $(CPPFLAGS) -c
++LDFLAGS       = -Wl,-rpath,\$$ORIGIN
+ CCC           = $(CXX)
+ MAKEFILE      = Makefile.sacpp_SALCLIENT
+ DEPENDENCIES  =
+diff --git a/lsstsal/scripts/code/templates/deprecated/Makefile.sacpp_SAL_cmd.template b/lsstsal/scripts/code/templates/deprecated/Makefile.sacpp_SAL_cmd.template
+index b1956739..a132dba0 100644
+--- a/lsstsal/scripts/code/templates/deprecated/Makefile.sacpp_SAL_cmd.template
++++ b/lsstsal/scripts/code/templates/deprecated/Makefile.sacpp_SAL_cmd.template
+@@ -11,8 +11,8 @@ CPPFLAGS      = $(PICFLAGS) $(GENFLAGS) -g $(SAL_CPPFLAGS) -D_REENTRANT -Wall -I
+ OBJEXT        = .o
+ OUTPUT_OPTION = -o "$@"
+ COMPILE.c     = $(CC) $(CFLAGS) $(CPPFLAGS) -c
+-COMPILE.cc    = $(CXX) $(CCFLAGS) $(CPPFLAGS) -c
+-LDFLAGS       = -L"." -L"$(OSPL_HOME)/lib" -Wl,-rpath,\$$ORIGIN -Wl,-rpath,\$$ORIGIN/$(OSPL_HOME)/lib -L"$(SAL_WORK_DIR)/lib"
++COMPILE.cc    = $(CXX) $(CXXFLAGS) $(CCFLAGS) $(CPPFLAGS) -c
++LDFLAGS       = -Wl,-rpath,\$$ORIGIN
+ CCC           = $(CXX)
+ MAKEFILE      = Makefile.sacpp_SAL_cmd
+ DEPENDENCIES  =
+@@ -47,8 +47,8 @@ CPPFLAGS      = $(PICFLAGS) $(GENFLAGS) $(SAL_CPPFLAGS) -D_REENTRANT -Wall -I"."
+ OBJEXT        = .o
+ OUTPUT_OPTION = -o "$@"
+ COMPILE.c     = $(CC) $(CFLAGS) $(CPPFLAGS) -c
+-COMPILE.cc    = $(CXX) $(CCFLAGS) $(CPPFLAGS) -c
+-LDFLAGS       = -L"." -L"$(OSPL_HOME)/lib" -Wl,-rpath,\$$ORIGIN -Wl,-rpath,\$$ORIGIN/$(OSPL_HOME)/lib
++COMPILE.cc    = $(CXX) $(CXXFLAGS) $(CCFLAGS) $(CPPFLAGS) -c
++LDFLAGS       = -Wl,-rpath,\$$ORIGIN
+ CCC           = $(CXX)
+ MAKEFILE      = Makefile.sacpp_SAL_cmd
+ DEPENDENCIES  = 
+diff --git a/lsstsal/scripts/code/templates/deprecated/Makefile.sacpp_SAL_efdwriter.template b/lsstsal/scripts/code/templates/deprecated/Makefile.sacpp_SAL_efdwriter.template
+index 80f15ef9..a20c75a0 100644
+--- a/lsstsal/scripts/code/templates/deprecated/Makefile.sacpp_SAL_efdwriter.template
++++ b/lsstsal/scripts/code/templates/deprecated/Makefile.sacpp_SAL_efdwriter.template
+@@ -8,8 +8,8 @@ CPPFLAGS      = $(PICFLAGS) $(GENFLAGS) -g $(SAL_CPPFLAGS) -D_REENTRANT -Wall -I
+ OBJEXT        = .o
+ OUTPUT_OPTION = -o "$@"
+ COMPILE.c     = $(CC) $(CFLAGS) $(CPPFLAGS) -c
+-COMPILE.cc    = $(CXX) $(CCFLAGS) $(CPPFLAGS) -c
+-LDFLAGS       = -L"." -L"$(OSPL_HOME)/lib" -Wl,-rpath,\$$ORIGIN -Wl,-rpath,\$$ORIGIN/$(OSPL_HOME)/lib -L"$(SAL_WORK_DIR)/lib"
++COMPILE.cc    = $(CXX) $(CXXFLAGS) $(CCFLAGS) $(CPPFLAGS) -c
++LDFLAGS       = -Wl,-rpath,\$$ORIGIN
+ CCC           = $(CXX)
+ MAKEFILE      = Makefile.sacpp_SALData_efdwriter
+ DEPENDENCIES  =
+diff --git a/lsstsal/scripts/code/templates/deprecated/Makefile.sacpp_SAL_event.template b/lsstsal/scripts/code/templates/deprecated/Makefile.sacpp_SAL_event.template
+index 8b8b1aa6..3c4fe5f9 100644
+--- a/lsstsal/scripts/code/templates/deprecated/Makefile.sacpp_SAL_event.template
++++ b/lsstsal/scripts/code/templates/deprecated/Makefile.sacpp_SAL_event.template
+@@ -11,8 +11,8 @@ CPPFLAGS      = $(PICFLAGS) $(GENFLAGS) -g $(SAL_CPPFLAGS) -D_REENTRANT -Wall -I
+ OBJEXT        = .o
+ OUTPUT_OPTION = -o "$@"
+ COMPILE.c     = $(CC) $(CFLAGS) $(CPPFLAGS) -c
+-COMPILE.cc    = $(CXX) $(CCFLAGS) $(CPPFLAGS) -c
+-LDFLAGS       = -L"." -L"$(OSPL_HOME)/lib" -Wl,-rpath,\$$ORIGIN -Wl,-rpath,\$$ORIGIN/$(OSPL_HOME)/lib -L"$(SAL_WORK_DIR)/lib"
++COMPILE.cc    = $(CXX) $(CXXFLAGS) $(CCFLAGS) $(CPPFLAGS) -c
++LDFLAGS       = -Wl,-rpath,\$$ORIGIN
+ CCC           = $(CXX)
+ MAKEFILE      = Makefile.sacpp_SAL_event
+ DEPENDENCIES  =
+@@ -47,8 +47,8 @@ CPPFLAGS      = $(PICFLAGS) $(GENFLAGS) $(SAL_CPPFLAGS) -D_REENTRANT -Wall -I"."
+ OBJEXT        = .o
+ OUTPUT_OPTION = -o "$@"
+ COMPILE.c     = $(CC) $(CFLAGS) $(CPPFLAGS) -c
+-COMPILE.cc    = $(CXX) $(CCFLAGS) $(CPPFLAGS) -c
+-LDFLAGS       = -L"." -L"$(OSPL_HOME)/lib" -Wl,-rpath,\$$ORIGIN -Wl,-rpath,\$$ORIGIN/$(OSPL_HOME)/lib
++COMPILE.cc    = $(CXX) $(CXXFLAGS) $(CCFLAGS) $(CPPFLAGS) -c
++LDFLAGS       = -Wl,-rpath,\$$ORIGIN
+ CCC           = $(CXX)
+ MAKEFILE      = Makefile.sacpp_SAL_event
+ DEPENDENCIES  =
+diff --git a/lsstsal/scripts/code/templates/deprecated/Makefile.sacpp_SAL_influxwriter.template b/lsstsal/scripts/code/templates/deprecated/Makefile.sacpp_SAL_influxwriter.template
+index a16ea280..c64bd4e5 100644
+--- a/lsstsal/scripts/code/templates/deprecated/Makefile.sacpp_SAL_influxwriter.template
++++ b/lsstsal/scripts/code/templates/deprecated/Makefile.sacpp_SAL_influxwriter.template
+@@ -8,8 +8,8 @@ CPPFLAGS      = $(PICFLAGS) $(GENFLAGS) -g $(SAL_CPPFLAGS) -D_REENTRANT -Wall -I
+ OBJEXT        = .o
+ OUTPUT_OPTION = -o "$@"
+ COMPILE.c     = $(CC) $(CFLAGS) $(CPPFLAGS) -c
+-COMPILE.cc    = $(CXX) $(CCFLAGS) $(CPPFLAGS) -c
+-LDFLAGS       = -L"." -L"$(OSPL_HOME)/lib" -Wl,-rpath,\$$ORIGIN -Wl,-rpath,\$$ORIGIN/$(OSPL_HOME)/lib -L"$(SAL_WORK_DIR)/lib"
++COMPILE.cc    = $(CXX) $(CXXFLAGS) $(CCFLAGS) $(CPPFLAGS) -c
++LDFLAGS       = -Wl,-rpath,\$$ORIGIN
+ CCC           = $(CXX)
+ MAKEFILE      = Makefile.sacpp_SALData_influxwriter
+ DEPENDENCIES  =
+diff --git a/lsstsal/scripts/code/templates/deprecated/Makefile.sacpp_SAL_labview.template b/lsstsal/scripts/code/templates/deprecated/Makefile.sacpp_SAL_labview.template
+index 62260bd3..53b5609b 100644
+--- a/lsstsal/scripts/code/templates/deprecated/Makefile.sacpp_SAL_labview.template
++++ b/lsstsal/scripts/code/templates/deprecated/Makefile.sacpp_SAL_labview.template
+@@ -13,10 +13,10 @@ OBJEXT        = .o
+ SHLIBEXT      = .so
+ OUTPUT_OPTION = -o "$@"
+ COMPILE.c     = $(CC) $(CFLAGS) $(CPPFLAGS) -c
+-COMPILE.cc    = $(CXX) $(CCFLAGS) $(CPPFLAGS) -c
+-LDFLAGS       = -g -shared -fPIC -L"." -L"$(OSPL_HOME)/lib" -Wl,-rpath,\$$ORIGIN -Wl,-rpath,\$$ORIGIN/$(OSPL_HOME)/lib -L../cpp
++COMPILE.cc    = $(CXX) $(CXXFLAGS) $(CCFLAGS) $(CPPFLAGS) -c
++LDFLAGS       = -g -shared -fPIC -Wl,-rpath,\$$ORIGIN -L../cpp
+ # -L"$(SAL_WORK_DIR)/lib" -llibSAL_SALData
+-EXEFLAGS      = -g -fPIC -L"." -L"$(OSPL_HOME)/lib" -Wl,-rpath,\$$ORIGIN -Wl,-rpath,\$$ORIGIN/$(OSPL_HOME)/lib -L../cpp
++EXEFLAGS      = -g -fPIC -Wl,-rpath,\$$ORIGIN -L../cpp
+ # -L"$(SAL_WORK_DIR)/lib" -llibSAL_SALData
+ CCC           = $(CXX)
+ MAKEFILE      = Makefile.sacpp_SALData_labview
+@@ -53,8 +53,8 @@ PICFLAGS      = -fPIC
+ OBJEXT        = .o
+ OUTPUT_OPTION = -o "$@"
+ COMPILE.c     = $(CC) $(CFLAGS) $(CPPFLAGS) -c -g
+-COMPILE.cc    = $(CXX) $(CCFLAGS) $(CPPFLAGS) -c -g
+-LDFLAGS       = -g -L"." -L"$(OSPL_HOME)/lib" -Wl,-rpath,\$$ORIGIN -Wl,-rpath,\$$ORIGIN/$(OSPL_HOME)/lib
++COMPILE.cc    = $(CXX) $(CXXFLAGS) $(CCFLAGS) $(CPPFLAGS) -c -g
++LDFLAGS       = -g -Wl,-rpath,\$$ORIGIN
+ CCC           = $(CXX)
+ MAKEFILE      = Makefile.sacpp_SALData_labview
+ DEPENDENCIES  = 
+diff --git a/lsstsal/scripts/code/templates/deprecated/Makefile.sacpp_SAL_pub.template b/lsstsal/scripts/code/templates/deprecated/Makefile.sacpp_SAL_pub.template
+index 67ba3622..f163b185 100644
+--- a/lsstsal/scripts/code/templates/deprecated/Makefile.sacpp_SAL_pub.template
++++ b/lsstsal/scripts/code/templates/deprecated/Makefile.sacpp_SAL_pub.template
+@@ -11,8 +11,8 @@ CPPFLAGS      = $(PICFLAGS) $(GENFLAGS) -g $(SAL_CPPFLAGS) -D_REENTRANT -Wall -I
+ OBJEXT        = .o
+ OUTPUT_OPTION = -o "$@"
+ COMPILE.c     = $(CC) $(CFLAGS) $(CPPFLAGS) -c
+-COMPILE.cc    = $(CXX) $(CCFLAGS) $(CPPFLAGS) -c
+-LDFLAGS       = -L"." -L"$(OSPL_HOME)/lib" -Wl,-rpath,\$$ORIGIN -Wl,-rpath,\$$ORIGIN/$(OSPL_HOME)/lib -L"$(SAL_WORK_DIR)/lib"
++COMPILE.cc    = $(CXX) $(CXXFLAGS) $(CCFLAGS) $(CPPFLAGS) -c
++LDFLAGS       = -Wl,-rpath,\$$ORIGIN
+ CCC           = $(CXX)
+ MAKEFILE      = Makefile.sacpp_SALData_pub
+ DEPENDENCIES  = 
+@@ -45,8 +45,8 @@ CPPFLAGS      = $(PICFLAGS) $(GENFLAGS) $(SAL_CPPFLAGS) -D_REENTRANT -Wall -I"."
+ OBJEXT        = .o
+ OUTPUT_OPTION = -o "$@"
+ COMPILE.c     = $(CC) $(CFLAGS) $(CPPFLAGS) -c
+-COMPILE.cc    = $(CXX) $(CCFLAGS) $(CPPFLAGS) -c
+-LDFLAGS       = -L"." -L"$(OSPL_HOME)/lib" -Wl,-rpath,\$$ORIGIN -Wl,-rpath,\$$ORIGIN/$(OSPL_HOME)/lib
++COMPILE.cc    = $(CXX) $(CXXFLAGS) $(CCFLAGS) $(CPPFLAGS) -c
++LDFLAGS       = -Wl,-rpath,\$$ORIGIN
+ CCC           = $(CXX)
+ MAKEFILE      = Makefile.sacpp_SAL_pub
+ DEPENDENCIES  =
+diff --git a/lsstsal/scripts/code/templates/deprecated/Makefile.sacpp_SAL_readers.template b/lsstsal/scripts/code/templates/deprecated/Makefile.sacpp_SAL_readers.template
+index c2935947..8e7433e1 100644
+--- a/lsstsal/scripts/code/templates/deprecated/Makefile.sacpp_SAL_readers.template
++++ b/lsstsal/scripts/code/templates/deprecated/Makefile.sacpp_SAL_readers.template
+@@ -13,8 +13,8 @@ CPPFLAGS      = $(PICFLAGS) $(GENFLAGS) $(MYSQLCC) -g $(SAL_CPPFLAGS) -D_REENTRA
+ OBJEXT        = .o
+ OUTPUT_OPTION = -o "$@"
+ COMPILE.c     = $(CC) $(CFLAGS) $(CPPFLAGS) -c
+-COMPILE.cc    = $(CXX) $(CCFLAGS) $(CPPFLAGS) -c
+-LDFLAGS       = $(MYSQLLD) -L"." -L"$(OSPL_HOME)/lib" -Wl,-rpath,\$$ORIGIN -Wl,-rpath,\$$ORIGIN/$(OSPL_HOME)/lib -L"$(SAL_WORK_DIR)/lib"
++COMPILE.cc    = $(CXX) $(CXXFLAGS) $(CCFLAGS) $(CPPFLAGS) -c
++LDFLAGS       = $(MYSQLLD) -Wl,-rpath,\$$ORIGIN 
+ CCC           = $(CXX)
+ MAKEFILE      = Makefile.sacpp_SALData_readers
+ DEPENDENCIES  = 
+@@ -53,8 +53,8 @@ CPPFLAGS      = $(PICFLAGS) $(MYSQLCC) $(GENFLAGS) $(SAL_CPPFLAGS) -D_REENTRANT
+ OBJEXT        = .o
+ OUTPUT_OPTION = -o "$@"
+ COMPILE.c     = $(CC) $(CFLAGS) $(CPPFLAGS) -c
+-COMPILE.cc    = $(CXX) $(CCFLAGS) $(CPPFLAGS) -c
+-LDFLAGS       = $(MYSQLLD) -L"." -L"$(OSPL_HOME)/lib" -Wl,-rpath,\$$ORIGIN -Wl,-rpath,\$$ORIGIN/$(OSPL_HOME)/lib
++COMPILE.cc    = $(CXX) $(CXXFLAGS) $(CCFLAGS) $(CPPFLAGS) -c
++LDFLAGS       = $(MYSQLLD) -Wl,-rpath,\$$ORIGIN
+ CCC           = $(CXX)
+ MAKEFILE      = Makefile.sacpp_SALData_readers
+ DEPENDENCIES  = 
+diff --git a/lsstsal/scripts/code/templates/deprecated/Makefile.sacpp_SAL_sub.template b/lsstsal/scripts/code/templates/deprecated/Makefile.sacpp_SAL_sub.template
+index 37546656..fd733295 100644
+--- a/lsstsal/scripts/code/templates/deprecated/Makefile.sacpp_SAL_sub.template
++++ b/lsstsal/scripts/code/templates/deprecated/Makefile.sacpp_SAL_sub.template
+@@ -11,8 +11,8 @@ CPPFLAGS      = $(PICFLAGS) $(GENFLAGS) -g $(SAL_CPPFLAGS) -D_REENTRANT -Wall -I
+ OBJEXT        = .o
+ OUTPUT_OPTION = -o "$@"
+ COMPILE.c     = $(CC) $(CFLAGS) $(CPPFLAGS) -c
+-COMPILE.cc    = $(CXX) $(CCFLAGS) $(CPPFLAGS) -c
+-LDFLAGS       = -L"." -L"$(OSPL_HOME)/lib" -Wl,-rpath,\$$ORIGIN -Wl,-rpath,\$$ORIGIN/$(OSPL_HOME)/lib -L"$(SAL_WORK_DIR)/lib"
++COMPILE.cc    = $(CXX) $(CXXFLAGS) $(CCFLAGS) $(CPPFLAGS) -c
++LDFLAGS       = -Wl,-rpath,\$$ORIGIN
+ CCC           = $(CXX)
+ MAKEFILE      = Makefile.sacpp_SALData_sub
+ DEPENDENCIES  =
+@@ -45,8 +45,8 @@ CPPFLAGS      = $(PICFLAGS) $(GENFLAGS) $(SAL_CPPFLAGS) -D_REENTRANT -Wall -I"."
+ OBJEXT        = .o
+ OUTPUT_OPTION = -o "$@"
+ COMPILE.c     = $(CC) $(CFLAGS) $(CPPFLAGS) -c
+-COMPILE.cc    = $(CXX) $(CCFLAGS) $(CPPFLAGS) -c
+-LDFLAGS       = -L"." -L"$(OSPL_HOME)/lib" -Wl,-rpath,\$$ORIGIN -Wl,-rpath,\$$ORIGIN/$(OSPL_HOME)/lib -L$(SAL_WORK_DIR)/lib
++COMPILE.cc    = $(CXX) $(CXXFLAGS) $(CCFLAGS) $(CPPFLAGS) -c
++LDFLAGS       = -Wl,-rpath,\$$ORIGIN
+ CCC           = $(CXX)
+ MAKEFILE      = Makefile.sacpp_SAL_sub
+ DEPENDENCIES  =
+diff --git a/lsstsal/scripts/code/templates/deprecated/Makefile.sacpp_SAL_testcommands.template b/lsstsal/scripts/code/templates/deprecated/Makefile.sacpp_SAL_testcommands.template
+index 7cf68a2c..617bdcf1 100644
+--- a/lsstsal/scripts/code/templates/deprecated/Makefile.sacpp_SAL_testcommands.template
++++ b/lsstsal/scripts/code/templates/deprecated/Makefile.sacpp_SAL_testcommands.template
+@@ -11,8 +11,8 @@ CPPFLAGS      = $(PICFLAGS) $(GENFLAGS) -g $(SAL_CPPFLAGS) -D_REENTRANT -Wall -I
+ OBJEXT        = .o
+ OUTPUT_OPTION = -o "$@"
+ COMPILE.c     = $(CC) $(CFLAGS) $(CPPFLAGS) -c
+-COMPILE.cc    = $(CXX) $(CCFLAGS) $(CPPFLAGS) -c
+-LDFLAGS       = -L"." -L"$(OSPL_HOME)/lib" -Wl,-rpath,\$$ORIGIN -Wl,-rpath,\$$ORIGIN/$(OSPL_HOME)/lib -L"$(SAL_WORK_DIR)/lib"
++COMPILE.cc    = $(CXX) $(CXXFLAGS) $(CCFLAGS) $(CPPFLAGS) -c
++LDFLAGS       = -Wl,-rpath,\$$ORIGIN
+ CCC           = $(CXX)
+ MAKEFILE      = Makefile.sacpp_SAL_testcommands
+ DEPENDENCIES  = 
+@@ -44,8 +44,8 @@ CPPFLAGS      = $(PICFLAGS) $(GENFLAGS) $(SAL_CPPFLAGS) -D_REENTRANT -Wall -I"."
+ OBJEXT        = .o
+ OUTPUT_OPTION = -o "$@"
+ COMPILE.c     = $(CC) $(CFLAGS) $(CPPFLAGS) -c
+-COMPILE.cc    = $(CXX) $(CCFLAGS) $(CPPFLAGS) -c
+-LDFLAGS       = -L"." -L"$(OSPL_HOME)/lib" -Wl,-rpath,\$$ORIGIN -Wl,-rpath,\$$ORIGIN/$(OSPL_HOME)/lib
++COMPILE.cc    = $(CXX) $(CXXFLAGS) $(CCFLAGS) $(CPPFLAGS) -c
++LDFLAGS       = -Wl,-rpath,\$$ORIGIN
+ CCC           = $(CXX)
+ MAKEFILE      = Makefile.sacpp_SAL_testcommands
+ DEPENDENCIES  =
+diff --git a/lsstsal/scripts/code/templates/deprecated/Makefile.sacpp_SAL_testevents.template b/lsstsal/scripts/code/templates/deprecated/Makefile.sacpp_SAL_testevents.template
+index ff4f6fad..d3f19c9d 100644
+--- a/lsstsal/scripts/code/templates/deprecated/Makefile.sacpp_SAL_testevents.template
++++ b/lsstsal/scripts/code/templates/deprecated/Makefile.sacpp_SAL_testevents.template
+@@ -11,8 +11,8 @@ CPPFLAGS      = $(PICFLAGS) $(GENFLAGS) -g $(SAL_CPPFLAGS) -D_REENTRANT -Wall -I
+ OBJEXT        = .o
+ OUTPUT_OPTION = -o "$@"
+ COMPILE.c     = $(CC) $(CFLAGS) $(CPPFLAGS) -c
+-COMPILE.cc    = $(CXX) $(CCFLAGS) $(CPPFLAGS) -c
+-LDFLAGS       = -L"." -L"$(OSPL_HOME)/lib" -Wl,-rpath,\$$ORIGIN -Wl,-rpath,\$$ORIGIN/$(OSPL_HOME)/lib -L"$(SAL_WORK_DIR)/lib"
++COMPILE.cc    = $(CXX) $(CXXFLAGS) $(CCFLAGS) $(CPPFLAGS) -c
++LDFLAGS       = -Wl,-rpath,\$$ORIGIN
+ CCC           = $(CXX)
+ MAKEFILE      = Makefile.sacpp_SAL_testevents
+ DEPENDENCIES  =
+@@ -44,8 +44,8 @@ CPPFLAGS      = $(PICFLAGS) $(GENFLAGS) $(SAL_CPPFLAGS) -D_REENTRANT -Wall -I"."
+ OBJEXT        = .o
+ OUTPUT_OPTION = -o "$@"
+ COMPILE.c     = $(CC) $(CFLAGS) $(CPPFLAGS) -c
+-COMPILE.cc    = $(CXX) $(CCFLAGS) $(CPPFLAGS) -c
+-LDFLAGS       = -L"." -L"$(OSPL_HOME)/lib" -Wl,-rpath,\$$ORIGIN -Wl,-rpath,\$$ORIGIN/$(OSPL_HOME)/lib
++COMPILE.cc    = $(CXX) $(CXXFLAGS) $(CCFLAGS) $(CPPFLAGS) -c
++LDFLAGS       = -Wl,-rpath,\$$ORIGIN
+ CCC           = $(CXX)
+ MAKEFILE      = Makefile.sacpp_SAL_testevents
+ DEPENDENCIES  =
+diff --git a/lsstsal/scripts/code/templates/deprecated/Makefile.sacpp_SAL_types.template b/lsstsal/scripts/code/templates/deprecated/Makefile.sacpp_SAL_types.template
+index 4e22dd54..348e921c 100644
+--- a/lsstsal/scripts/code/templates/deprecated/Makefile.sacpp_SAL_types.template
++++ b/lsstsal/scripts/code/templates/deprecated/Makefile.sacpp_SAL_types.template
+@@ -13,8 +13,8 @@ CPPFLAGS      = $(PICFLAGS) $(GENFLAGS) -g $(SAL_CPPFLAGS) -D_REENTRANT -Wall -I
+ OBJEXT        = .o
+ OUTPUT_OPTION = -o "$@"
+ COMPILE.c     = $(CC) $(CFLAGS) $(CPPFLAGS) -c
+-COMPILE.cc    = $(CXX) $(CCFLAGS) $(CPPFLAGS) -c
+-LDFLAGS       = -L"." -L"$(OSPL_HOME)/lib" -Wl,-rpath,\$$ORIGIN -Wl,-rpath,\$$ORIGIN/$(OSPL_HOME)/lib
++COMPILE.cc    = $(CXX) $(CXXFLAGS) $(CCFLAGS) $(CPPFLAGS) -c
++LDFLAGS       = -Wl,-rpath,\$$ORIGIN
+ CCC           = $(CXX)
+ MAKEFILE      = Makefile.sacpp_SAL_types
+ DEPENDENCIES  = 
+@@ -50,8 +50,8 @@ CPPFLAGS      = $(PICFLAGS) $(GENFLAGS) $(SAL_CPPFLAGS) -D_REENTRANT -Wall -I"$(
+ OBJEXT        = .o
+ OUTPUT_OPTION = -o "$@"
+ COMPILE.c     = $(CC) $(CFLAGS) $(CPPFLAGS) -c
+-COMPILE.cc    = $(CXX) $(CCFLAGS) $(CPPFLAGS) -c
+-LDFLAGS       = -L"." -L"$(OSPL_HOME)/lib" -Wl,-rpath,\$$ORIGIN -Wl,-rpath,\$$ORIGIN/$(OSPL_HOME)/lib
++COMPILE.cc    = $(CXX) $(CXXFLAGS) $(CCFLAGS) $(CPPFLAGS) -c
++LDFLAGS       = -Wl,-rpath,\$$ORIGIN
+ CCC           = $(CXX)
+ MAKEFILE      = Makefile.sacpp_SAL_types
+ DEPENDENCIES  =
+diff --git a/lsstsal/scripts/code/templates/deprecated/Makefile.sacpp_TestWithSalobj b/lsstsal/scripts/code/templates/deprecated/Makefile.sacpp_TestWithSalobj
+index 4e35b81d..c1bc4e78 100644
+--- a/lsstsal/scripts/code/templates/deprecated/Makefile.sacpp_TestWithSalobj
++++ b/lsstsal/scripts/code/templates/deprecated/Makefile.sacpp_TestWithSalobj
+@@ -9,8 +9,8 @@ OBJEXT        = .o
+ SHLIBEXT      = .so
+ OUTPUT_OPTION = -o "$@"
+ COMPILE.c     = $(CC) $(CFLAGS) $(CPPFLAGS) -c
+-COMPILE.cc    = $(CXX) $(CCFLAGS) $(CPPFLAGS) -c
+-LDFLAGS       = -fPIC -L"." -L"$(OSPL_HOME)/lib" -Wl,-rpath,\$$ORIGIN -Wl,-rpath,\$$ORIGIN/$(OSPL_HOME)/lib -L"$(SAL_WORK_DIR)/lib"
++COMPILE.cc    = $(CXX) $(CXXFLAGS) $(CCFLAGS) $(CPPFLAGS) -c
++LDFLAGS       = -fPIC -Wl,-rpath,\$$ORIGIN
+ CCC           = $(CXX)
+ MAKEFILE      = Makefile.sacpp_TestWithSalobj
+ DEPENDENCIES  = 
+diff --git a/lsstsal/scripts/deprecated/gencommandtestssinglefile.tcl b/lsstsal/scripts/deprecated/gencommandtestssinglefile.tcl
+index 8858fcc2..db35711f 100644
+--- a/lsstsal/scripts/deprecated/gencommandtestssinglefile.tcl
++++ b/lsstsal/scripts/deprecated/gencommandtestssinglefile.tcl
+@@ -197,8 +197,8 @@ global SYSDIC
+     puts $file_writer "OBJEXT        = .o"
+     puts $file_writer "OUTPUT_OPTION = -o \"\$@\""
+     puts $file_writer "COMPILE.c     = \$(CC) \$(CFLAGS) \$(CPPFLAGS) -c"
+-    puts $file_writer "COMPILE.cc    = \$(CXX) \$(CCFLAGS) \$(CPPFLAGS) -c"
+-    puts $file_writer "LDFLAGS       = -L\".\" -L\"\$(OSPL_HOME)/lib\" -Wl,-rpath,\$\$ORIGIN -Wl,-rpath,\$\$ORIGIN/\$(OSPL_HOME)/lib -L\"\$(SAL_WORK_DIR)/lib\""
++    puts $file_writer "COMPILE.cc    = \$(CXX) \$(CXXFLAGS) \$(CCFLAGS) \$(CPPFLAGS) -c"
++    puts $file_writer "LDFLAGS       = -Wl,-rpath,\$\$ORIGIN"
+     puts $file_writer "CCC           = \$(CXX)"
+     puts $file_writer "MAKEFILE      = Makefile.sacpp_[set subsys]_testcommands // may be not needed"
+     puts $file_writer "DEPENDENCIES  ="
+diff --git a/lsstsal/scripts/deprecated/geneventtestssinglefile.tcl b/lsstsal/scripts/deprecated/geneventtestssinglefile.tcl
+index ec24a9f2..c84ea548 100644
+--- a/lsstsal/scripts/deprecated/geneventtestssinglefile.tcl
++++ b/lsstsal/scripts/deprecated/geneventtestssinglefile.tcl
+@@ -191,8 +191,8 @@ global SYSDIC
+     puts $file_writer "OBJEXT        = .o"
+     puts $file_writer "OUTPUT_OPTION = -o \"\$@\""
+     puts $file_writer "COMPILE.c     = \$(CC) \$(CFLAGS) \$(CPPFLAGS) -c"
+-    puts $file_writer "COMPILE.cc    = \$(CXX) \$(CCFLAGS) \$(CPPFLAGS) -c"
+-    puts $file_writer "LDFLAGS       = -L\".\" -L\"\$(OSPL_HOME)/lib\" -Wl,-rpath,\$\$ORIGIN -Wl,-rpath,\$\$ORIGIN/\$(OSPL_HOME)/lib -L\"\$(SAL_WORK_DIR)/lib\""
++    puts $file_writer "COMPILE.cc    = \$(CXX) \$(CXXFLAGS) \$(CCFLAGS) \$(CPPFLAGS) -c"
++    puts $file_writer "LDFLAGS       = -Wl,-rpath,\$\$ORIGIN""
+     puts $file_writer "CCC           = \$(CXX)"
+     puts $file_writer "MAKEFILE      = Makefile.sacpp_[set subsys]_all_testevents // may be not needed"
+     puts $file_writer "DEPENDENCIES  ="
+diff --git a/lsstsal/scripts/deprecated/gentelemetrytestssinglefile.tcl b/lsstsal/scripts/deprecated/gentelemetrytestssinglefile.tcl
+index 69c46d08..36c75728 100644
+--- a/lsstsal/scripts/deprecated/gentelemetrytestssinglefile.tcl
++++ b/lsstsal/scripts/deprecated/gentelemetrytestssinglefile.tcl
+@@ -200,8 +200,8 @@ proc insertTelemetryMakeFile { subsys file_writer } {
+     puts $file_writer "OBJEXT        = .o"
+     puts $file_writer "OUTPUT_OPTION = -o \"\$@\""
+     puts $file_writer "COMPILE.c     = \$(CC) \$(CFLAGS) \$(CPPFLAGS) -c"
+-    puts $file_writer "COMPILE.cc    = \$(CXX) \$(CCFLAGS) \$(CPPFLAGS) -c"
+-    puts $file_writer "LDFLAGS       = -L\".\" -L\"\$(OSPL_HOME)/lib\" -Wl,-rpath,\$\$ORIGIN -Wl,-rpath,\$\$ORIGIN/\$(OSPL_HOME)/lib -L\"\$(SAL_WORK_DIR)/lib\""
++    puts $file_writer "COMPILE.cc    = \$(CXX) \$(CXXFLAGS) \$(CCFLAGS) \$(CPPFLAGS) -c"
++    puts $file_writer "LDFLAGS       = -Wl,-rpath,\$\$ORIGIN"
+     puts $file_writer "CCC           = \$(CXX)"
+     puts $file_writer "MAKEFILE      = Makefile.sacpp_[set subsys]_testcommands // may be not needed"
+     puts $file_writer "DEPENDENCIES  ="
+diff --git a/lsstsal/scripts/gencommandtestssinglefileKafka.tcl b/lsstsal/scripts/gencommandtestssinglefileKafka.tcl
+index 3f9d40ba..8ddf68c4 100644
+--- a/lsstsal/scripts/gencommandtestssinglefileKafka.tcl
++++ b/lsstsal/scripts/gencommandtestssinglefileKafka.tcl
+@@ -211,8 +211,7 @@ global SYSDIC
+     puts $file_writer "OBJEXT        = .o"
+     puts $file_writer "OUTPUT_OPTION = -o \"\$@\""
+     puts $file_writer "COMPILE.c     = \$(CC) \$(CFLAGS) \$(CPPFLAGS) -c"
+-    puts $file_writer "COMPILE.cc    = \$(CXX) \$(CCFLAGS) \$(CPPFLAGS) -c"
+-    puts $file_writer "LDFLAGS       = -L\".\" -L\"\$(LSST_SAL_PREFIX)/lib\" -L\"\$(CONDA_PREFIX)/lib\" -L\"\$(SAL_WORK_DIR)/lib\""
++    puts $file_writer "COMPILE.cc    = \$(CXX) \$(CXXFLAGS) \$(CCFLAGS) \$(CPPFLAGS) -c"
+     puts $file_writer "CCC           = \$(CXX)"
+     puts $file_writer "MAKEFILE      = Makefile.sacpp_[set subsys]_testcommands // may be not needed"
+     puts $file_writer "DEPENDENCIES  ="
+@@ -239,14 +238,8 @@ global SYSDIC
+     puts $file_writer "LIBPREFIX     = lib"
+     puts $file_writer "LIBSUFFIX     = .so"
+     puts $file_writer "GENFLAGS      = -g"
+-    puts $file_writer "# libschemaregistry replaces libserdes. Its vcpkg-built static deps"
+-    puts $file_writer "# (abseil, cpr, curl, ssl, compression) reference each other's symbols,"
+-    puts $file_writer "# so they are linked inside a --start-group that re-scans them until the"
+-    puts $file_writer "# cross-references resolve, making their order irrelevant. Override"
+-    puts $file_writer "# LIBSCHEMAREGISTRY_VCPKG_LIB until the build helper copies the deps"
+-    puts $file_writer "# into the SAL prefix."
+-    puts $file_writer "LIBSCHEMAREGISTRY_VCPKG_LIB ?= \$(LSST_SAL_PREFIX)/lib"
+-    puts $file_writer "LIBSCHEMAREGISTRY_LDLIBS = -Wl,--start-group \$(LSST_SAL_PREFIX)/lib/libschemaregistry.a \$(wildcard \$(LIBSCHEMAREGISTRY_VCPKG_LIB)/libabsl_*.a) \$(LIBSCHEMAREGISTRY_VCPKG_LIB)/libcpr.a \$(LIBSCHEMAREGISTRY_VCPKG_LIB)/libcurl.a \$(LIBSCHEMAREGISTRY_VCPKG_LIB)/libz.a \$(LIBSCHEMAREGISTRY_VCPKG_LIB)/libbz2.a \$(LIBSCHEMAREGISTRY_VCPKG_LIB)/liblzma.a \$(LIBSCHEMAREGISTRY_VCPKG_LIB)/libzstd.a -Wl,--end-group"
++    puts $file_writer "# Libraries must be installed in standard paths, otherwise cross compiling will not work."
++    puts $file_writer "LIBSCHEMAREGISTRY_LDLIBS = -Wl,--start-group -lschemaregistry \$(shell pkg-config --libs absl_flat_hash_map absl_raw_hash_set absl_strings absl_status) -lcpr -lcurl -lz -lbz2 -llzma -lzstd -Wl,--end-group"
+     puts $file_writer "LDLIBS        = -ldl -lrt -lpthread -lboost_filesystem -lboost_iostreams -lboost_program_options -lboost_regex -lboost_system -lsnappy \$(LIBSCHEMAREGISTRY_LDLIBS) -lrdkafka++ -lrdkafka -lavrocpp -lsasl2 -lssl -lcrypto -llz4"
+     puts $file_writer "LINK.cc       = \$(LD) \$(LDFLAGS)"
+     puts $file_writer "EXPORTFLAGS   ="
+diff --git a/lsstsal/scripts/geneventtestssinglefileKafka.tcl b/lsstsal/scripts/geneventtestssinglefileKafka.tcl
+index ec6fae4c..efa12c33 100644
+--- a/lsstsal/scripts/geneventtestssinglefileKafka.tcl
++++ b/lsstsal/scripts/geneventtestssinglefileKafka.tcl
+@@ -186,8 +186,7 @@ global SYSDIC
+    puts $file_writer "OBJEXT        = .o"
+     puts $file_writer "OUTPUT_OPTION = -o \"\$@\""
+     puts $file_writer "COMPILE.c     = \$(CC) \$(CFLAGS) \$(CPPFLAGS) -c"
+-    puts $file_writer "COMPILE.cc    = \$(CXX) \$(CCFLAGS) \$(CPPFLAGS) -c"
+-    puts $file_writer "LDFLAGS       = -L\".\" -L\"\$(LSST_SAL_PREFIX)/lib\" -L\"\$(CONDA_PREFIX)/lib\" -L\"\$(SAL_WORK_DIR)/lib\""
++    puts $file_writer "COMPILE.cc    = \$(CXX) \$(CXXFLAGS) \$(CCFLAGS) \$(CPPFLAGS) -c"
+     puts $file_writer "CCC           = \$(CXX)"
+     puts $file_writer "MAKEFILE      = Makefile.sacpp_[set subsys]_all_testevents // may be not needed"
+     puts $file_writer "DEPENDENCIES  ="
+@@ -214,14 +213,8 @@ global SYSDIC
+     puts $file_writer "LIBPREFIX     = lib"
+     puts $file_writer "LIBSUFFIX     = .so"
+     puts $file_writer "GENFLAGS      = -g"
+-    puts $file_writer "# libschemaregistry replaces libserdes. Its vcpkg-built static deps"
+-    puts $file_writer "# (abseil, cpr, curl, ssl, compression) reference each other's symbols,"
+-    puts $file_writer "# so they are linked inside a --start-group that re-scans them until the"
+-    puts $file_writer "# cross-references resolve, making their order irrelevant. Override"
+-    puts $file_writer "# LIBSCHEMAREGISTRY_VCPKG_LIB until the build helper copies the deps"
+-    puts $file_writer "# into the SAL prefix."
+-    puts $file_writer "LIBSCHEMAREGISTRY_VCPKG_LIB ?= \$(LSST_SAL_PREFIX)/lib"
+-    puts $file_writer "LIBSCHEMAREGISTRY_LDLIBS = -Wl,--start-group \$(LSST_SAL_PREFIX)/lib/libschemaregistry.a \$(wildcard \$(LIBSCHEMAREGISTRY_VCPKG_LIB)/libabsl_*.a) \$(LIBSCHEMAREGISTRY_VCPKG_LIB)/libcpr.a \$(LIBSCHEMAREGISTRY_VCPKG_LIB)/libcurl.a \$(LIBSCHEMAREGISTRY_VCPKG_LIB)/libz.a \$(LIBSCHEMAREGISTRY_VCPKG_LIB)/libbz2.a \$(LIBSCHEMAREGISTRY_VCPKG_LIB)/liblzma.a \$(LIBSCHEMAREGISTRY_VCPKG_LIB)/libzstd.a -Wl,--end-group"
++    puts $file_writer "# Libraries must be installed in standard paths, otherwise cross compiling will not work."
++    puts $file_writer "LIBSCHEMAREGISTRY_LDLIBS = -Wl,--start-group -lschemaregistry \$(shell pkg-config --libs absl_flat_hash_map absl_raw_hash_set absl_strings absl_status) -lcpr -lcurl -lz -lbz2 -llzma -lzstd -Wl,--end-group"
+     puts $file_writer "LDLIBS        = -ldl -lrt -lpthread -lboost_filesystem -lboost_iostreams -lboost_program_options -lboost_regex -lboost_system -lsnappy \$(LIBSCHEMAREGISTRY_LDLIBS) -lrdkafka++ -lrdkafka -lavrocpp -lsasl2 -lssl -lcrypto -llz4"
+     puts $file_writer "LINK.cc       = \$(LD) \$(LDFLAGS)"
+     puts $file_writer "EXPORTFLAGS   ="
+diff --git a/lsstsal/scripts/gentelemetrytestssinglefileKafka.tcl b/lsstsal/scripts/gentelemetrytestssinglefileKafka.tcl
+index 9ca22fed..52a9dff2 100644
+--- a/lsstsal/scripts/gentelemetrytestssinglefileKafka.tcl
++++ b/lsstsal/scripts/gentelemetrytestssinglefileKafka.tcl
+@@ -204,8 +204,7 @@ proc insertTelemetryMakeFile { subsys file_writer } {
+     puts $file_writer "OBJEXT        = .o"
+     puts $file_writer "OUTPUT_OPTION = -o \"\$@\""
+     puts $file_writer "COMPILE.c     = \$(CC) \$(CFLAGS) \$(CPPFLAGS) -c"
+-    puts $file_writer "COMPILE.cc    = \$(CXX) \$(CCFLAGS) \$(CPPFLAGS) -c"
+-    puts $file_writer "LDFLAGS       = -L\".\" -L\"\$(LSST_SAL_PREFIX)/lib\" -L\"\$(CONDA_PREFIX)/lib\" -L\"\$(SAL_WORK_DIR)/lib\""
++    puts $file_writer "COMPILE.cc    = \$(CXX) \$(CXXFLAGS) \$(CCFLAGS) \$(CPPFLAGS) -c"
+     puts $file_writer "CCC           = \$(CXX)"
+     puts $file_writer "MAKEFILE      = Makefile.sacpp_[set subsys]_testcommands // may be not needed"
+     puts $file_writer "DEPENDENCIES  ="
+@@ -232,14 +231,8 @@ proc insertTelemetryMakeFile { subsys file_writer } {
+     puts $file_writer "LIBPREFIX     = lib"
+     puts $file_writer "LIBSUFFIX     = .so"
+     puts $file_writer "GENFLAGS      = -g"
+-    puts $file_writer "# libschemaregistry replaces libserdes. Its vcpkg-built static deps"
+-    puts $file_writer "# (abseil, cpr, curl, ssl, compression) reference each other's symbols,"
+-    puts $file_writer "# so they are linked inside a --start-group that re-scans them until the"
+-    puts $file_writer "# cross-references resolve, making their order irrelevant. Override"
+-    puts $file_writer "# LIBSCHEMAREGISTRY_VCPKG_LIB until the build helper copies the deps"
+-    puts $file_writer "# into the SAL prefix."
+-    puts $file_writer "LIBSCHEMAREGISTRY_VCPKG_LIB ?= \$(LSST_SAL_PREFIX)/lib"
+-    puts $file_writer "LIBSCHEMAREGISTRY_LDLIBS = -Wl,--start-group \$(LSST_SAL_PREFIX)/lib/libschemaregistry.a \$(wildcard \$(LIBSCHEMAREGISTRY_VCPKG_LIB)/libabsl_*.a) \$(LIBSCHEMAREGISTRY_VCPKG_LIB)/libcpr.a \$(LIBSCHEMAREGISTRY_VCPKG_LIB)/libcurl.a \$(LIBSCHEMAREGISTRY_VCPKG_LIB)/libz.a \$(LIBSCHEMAREGISTRY_VCPKG_LIB)/libbz2.a \$(LIBSCHEMAREGISTRY_VCPKG_LIB)/liblzma.a \$(LIBSCHEMAREGISTRY_VCPKG_LIB)/libzstd.a -Wl,--end-group"
++    puts $file_writer "# Libraries must be installed in standard paths, otherwise cross compiling will not work."
++    puts $file_writer "LIBSCHEMAREGISTRY_LDLIBS = -Wl,--start-group -lschemaregistry \$(shell pkg-config --libs absl_flat_hash_map absl_raw_hash_set absl_strings absl_status) -lcpr -lcurl -lz -lbz2 -llzma -lzstd -Wl,--end-group"
+     puts $file_writer "LDLIBS        = -ldl -lrt -lpthread -lboost_filesystem -lboost_iostreams -lboost_program_options -lboost_regex -lboost_system -lsnappy \$(LIBSCHEMAREGISTRY_LDLIBS) -lrdkafka++ -lrdkafka -lavrocpp -lsasl2 -lssl -lcrypto -llz4"
+     puts $file_writer "LINK.cc       = \$(LD) \$(LDFLAGS)"
+     puts $file_writer "EXPORTFLAGS   ="

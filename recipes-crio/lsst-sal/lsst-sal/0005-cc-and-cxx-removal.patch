@@ -1,0 +1,438 @@
+diff --git a/lsstsal/scripts/code/templates/Makefile.sacpp_KafkaTestWithSalobj b/lsstsal/scripts/code/templates/Makefile.sacpp_KafkaTestWithSalobj
+index c1974c92..50bb6eb9 100644
+--- a/lsstsal/scripts/code/templates/Makefile.sacpp_KafkaTestWithSalobj
++++ b/lsstsal/scripts/code/templates/Makefile.sacpp_KafkaTestWithSalobj
+@@ -1,8 +1,6 @@
+ #----------------------------------------------------------------------------
+ #       Macros
+ #----------------------------------------------------------------------------
+-CC            = gcc
+-CXX           = g++
+ CPPFLAGS      = $(PICFLAGS) $(GENFLAGS) -fpermissive -g $(SAL_CPPFLAGS) -D_REENTRANT -Wall -Wno-switch -Wno-format -I"." -I"$(LSST_SAL_PREFIX)/include" -I"$(CONDA_PREFIX)/include" -I"$(LSST_SAL_PREFIX)/include/boost" -I"$(CONDA_PREFIX)/include/boost" -I"$(LSST_SAL_PREFIX)/include/avro" -I"$(CONDA_PREFIX)/include/avro" -I../../../SALSubsys/cpp/src -I../../../SALSubsys/cpp -I"$(SAL_WORK_DIR)/include" -Wno-write-strings #-DSAL_SUBSYSTEM_ID_IS_KEYED
+ LD            = $(CXX) $(CCFLAGS) $(CPPFLAGS)
+ AR            = ar
+diff --git a/lsstsal/scripts/code/templates/Makefile.sacpp_SALKafka_pub.template b/lsstsal/scripts/code/templates/Makefile.sacpp_SALKafka_pub.template
+index d4e892ed..a5ec422e 100644
+--- a/lsstsal/scripts/code/templates/Makefile.sacpp_SALKafka_pub.template
++++ b/lsstsal/scripts/code/templates/Makefile.sacpp_SALKafka_pub.template
+@@ -4,8 +4,6 @@
+ CFG = Release
+ 
+ ifeq ($(CFG), Release)
+-CC            = gcc
+-CXX           = g++
+ LD            = $(CXX) $(CCFLAGS) $(CPPFLAGS)
+ AR            = ar
+ PICFLAGS      = -fPIC
+@@ -51,8 +49,6 @@ LINK.cc       = $(LD) $(LDFLAGS)
+ EXPORTFLAGS   = 
+ endif
+ ifeq ($(CFG), Debug)
+-CC            = gcc
+-CXX           = g++
+ LD            = $(CXX) $(CCFLAGS) $(CPPFLAGS)
+ AR            = ar
+ PICFLAGS      = -fPIC
+diff --git a/lsstsal/scripts/code/templates/Makefile.sacpp_SALKafka_sub.template b/lsstsal/scripts/code/templates/Makefile.sacpp_SALKafka_sub.template
+index 111f8c6b..46046c1e 100644
+--- a/lsstsal/scripts/code/templates/Makefile.sacpp_SALKafka_sub.template
++++ b/lsstsal/scripts/code/templates/Makefile.sacpp_SALKafka_sub.template
+@@ -4,8 +4,6 @@
+ CFG = Release
+ 
+ ifeq ($(CFG), Release)
+-CC            = gcc
+-CXX           = g++
+ LD            = $(CXX) $(CCFLAGS) $(CPPFLAGS)
+ AR            = ar
+ PICFLAGS      = -fPIC
+@@ -51,8 +49,6 @@ LINK.cc       = $(LD) $(LDFLAGS)
+ EXPORTFLAGS   = 
+ endif
+ ifeq ($(CFG), Debug)
+-CC            = gcc
+-CXX           = g++
+ LD            = $(CXX) $(CCFLAGS) $(CPPFLAGS)
+ AR            = ar
+ PICFLAGS      = -fPIC
+diff --git a/lsstsal/scripts/code/templates/Makefile.sacpp_SALKafka_testcommands.template b/lsstsal/scripts/code/templates/Makefile.sacpp_SALKafka_testcommands.template
+index 2fad0542..97b83db6 100644
+--- a/lsstsal/scripts/code/templates/Makefile.sacpp_SALKafka_testcommands.template
++++ b/lsstsal/scripts/code/templates/Makefile.sacpp_SALKafka_testcommands.template
+@@ -4,8 +4,6 @@
+ CFG = Release
+ 
+ ifeq ($(CFG), Release)
+-CC            = gcc
+-CXX           = g++
+ LD            = $(CXX) $(CCFLAGS) $(CPPFLAGS)
+ AR            = ar
+ PICFLAGS      = -fPIC
+@@ -50,8 +48,6 @@ LINK.cc       = $(LD) $(LDFLAGS)
+ EXPORTFLAGS   = 
+ endif
+ ifeq ($(CFG), Debug)
+-CC            = gcc
+-CXX           = g++
+ LD            = $(CXX) $(CCFLAGS) $(CPPFLAGS)
+ AR            = ar
+ PICFLAGS      = -fPIC
+diff --git a/lsstsal/scripts/code/templates/Makefile.sacpp_SALKafka_testevents.template b/lsstsal/scripts/code/templates/Makefile.sacpp_SALKafka_testevents.template
+index 77645cb8..93cc3012 100644
+--- a/lsstsal/scripts/code/templates/Makefile.sacpp_SALKafka_testevents.template
++++ b/lsstsal/scripts/code/templates/Makefile.sacpp_SALKafka_testevents.template
+@@ -4,8 +4,6 @@
+ CFG = Release
+ 
+ ifeq ($(CFG), Release)
+-CC            = gcc
+-CXX           = g++
+ LD            = $(CXX) $(CCFLAGS) $(CPPFLAGS)
+ AR            = ar
+ PICFLAGS      = -fPIC
+@@ -50,8 +48,6 @@ LINK.cc       = $(LD) $(LDFLAGS)
+ EXPORTFLAGS   = 
+ endif
+ ifeq ($(CFG), Debug)
+-CC            = gcc
+-CXX           = g++
+ LD            = $(CXX) $(CCFLAGS) $(CPPFLAGS)
+ AR            = ar
+ PICFLAGS      = -fPIC
+diff --git a/lsstsal/scripts/code/templates/deprecated/Makefile.sacpp_SAL_client.template b/lsstsal/scripts/code/templates/deprecated/Makefile.sacpp_SAL_client.template
+index 17b609c9..9bff1d4b 100644
+--- a/lsstsal/scripts/code/templates/deprecated/Makefile.sacpp_SAL_client.template
++++ b/lsstsal/scripts/code/templates/deprecated/Makefile.sacpp_SAL_client.template
+@@ -4,8 +4,6 @@
+ CFG = Release
+ 
+ ifeq ($(CFG), Release)
+-CC            = gcc
+-CXX           = g++
+ LD            = $(CXX) $(CCFLAGS) $(CPPFLAGS)
+ AR            = ar
+ PICFLAGS      = -fPIC
+@@ -40,8 +38,6 @@ LINK.cc       = $(LD) $(LDFLAGS)
+ EXPORTFLAGS   = 
+ endif
+ ifeq ($(CFG), Debug)
+-CC            = gcc
+-CXX           = g++
+ LD            = $(CXX) $(CCFLAGS) $(CPPFLAGS)
+ AR            = ar
+ PICFLAGS      = -fPIC
+diff --git a/lsstsal/scripts/code/templates/deprecated/Makefile.sacpp_SAL_cmd.template b/lsstsal/scripts/code/templates/deprecated/Makefile.sacpp_SAL_cmd.template
+index 65102660..b1956739 100644
+--- a/lsstsal/scripts/code/templates/deprecated/Makefile.sacpp_SAL_cmd.template
++++ b/lsstsal/scripts/code/templates/deprecated/Makefile.sacpp_SAL_cmd.template
+@@ -4,8 +4,6 @@
+ CFG = Release
+ 
+ ifeq ($(CFG), Release)
+-CC            = gcc
+-CXX           = g++
+ LD            = $(CXX) $(CCFLAGS) $(CPPFLAGS)
+ AR            = ar
+ PICFLAGS      = -fPIC
+@@ -42,8 +40,6 @@ LINK.cc       = $(LD) $(LDFLAGS)
+ EXPORTFLAGS   = 
+ endif
+ ifeq ($(CFG), Debug)
+-CC            = gcc
+-CXX           = g++
+ LD            = $(CXX) $(CCFLAGS) $(CPPFLAGS)
+ AR            = ar
+ PICFLAGS      = -fPIC
+diff --git a/lsstsal/scripts/code/templates/deprecated/Makefile.sacpp_SAL_efdwriter.template b/lsstsal/scripts/code/templates/deprecated/Makefile.sacpp_SAL_efdwriter.template
+index acbc6728..80f15ef9 100644
+--- a/lsstsal/scripts/code/templates/deprecated/Makefile.sacpp_SAL_efdwriter.template
++++ b/lsstsal/scripts/code/templates/deprecated/Makefile.sacpp_SAL_efdwriter.template
+@@ -1,8 +1,6 @@
+ #----------------------------------------------------------------------------
+ #       Macros
+ #----------------------------------------------------------------------------
+-CC            = gcc
+-CXX           = g++
+ LD            = $(CXX) $(CCFLAGS) $(CPPFLAGS)
+ AR            = ar
+ PICFLAGS      = -fPIC
+diff --git a/lsstsal/scripts/code/templates/deprecated/Makefile.sacpp_SAL_event.template b/lsstsal/scripts/code/templates/deprecated/Makefile.sacpp_SAL_event.template
+index a807ff26..8b8b1aa6 100644
+--- a/lsstsal/scripts/code/templates/deprecated/Makefile.sacpp_SAL_event.template
++++ b/lsstsal/scripts/code/templates/deprecated/Makefile.sacpp_SAL_event.template
+@@ -4,8 +4,6 @@
+ CFG = Release
+ 
+ ifeq ($(CFG), Release)
+-CC            = gcc
+-CXX           = g++
+ LD            = $(CXX) $(CCFLAGS) $(CPPFLAGS)
+ AR            = ar
+ PICFLAGS      = -fPIC
+@@ -42,8 +40,6 @@ LINK.cc       = $(LD) $(LDFLAGS)
+ EXPORTFLAGS   = 
+ endif
+ ifeq ($(CFG), Debug)
+-CC            = gcc
+-CXX           = g++
+ LD            = $(CXX) $(CCFLAGS) $(CPPFLAGS)
+ AR            = ar
+ PICFLAGS      = -fPIC
+diff --git a/lsstsal/scripts/code/templates/deprecated/Makefile.sacpp_SAL_influxwriter.template b/lsstsal/scripts/code/templates/deprecated/Makefile.sacpp_SAL_influxwriter.template
+index 58190933..a16ea280 100644
+--- a/lsstsal/scripts/code/templates/deprecated/Makefile.sacpp_SAL_influxwriter.template
++++ b/lsstsal/scripts/code/templates/deprecated/Makefile.sacpp_SAL_influxwriter.template
+@@ -1,8 +1,6 @@
+ #----------------------------------------------------------------------------
+ #       Macros
+ #----------------------------------------------------------------------------
+-CC            = gcc
+-CXX           = g++
+ LD            = $(CXX) $(CCFLAGS) $(CPPFLAGS)
+ AR            = ar
+ PICFLAGS      = -fPIC
+diff --git a/lsstsal/scripts/code/templates/deprecated/Makefile.sacpp_SAL_labview.template b/lsstsal/scripts/code/templates/deprecated/Makefile.sacpp_SAL_labview.template
+index 1cf1250d..62260bd3 100644
+--- a/lsstsal/scripts/code/templates/deprecated/Makefile.sacpp_SAL_labview.template
++++ b/lsstsal/scripts/code/templates/deprecated/Makefile.sacpp_SAL_labview.template
+@@ -4,8 +4,6 @@
+ CFG = Release
+ 
+ ifeq ($(CFG), Release)
+-CC            = gcc
+-CXX           = g++
+ LVVERSION     = LabVIEW-2015-64
+ CPPFLAGS      = -g $(PICFLAGS) $(GENFLAGS) $(SAL_CPPFLAGS) -std=c++11 -D_REENTRANT -Wall  -Wno-unused-variable -Wwrite-strings -I"." -I"$(OSPL_HOME)/examples/include" -I"$(OSPL_HOME)/examples" -I"$(OSPL_HOME)/include" -I"$(OSPL_HOME)/include/sys" -I"$(OSPL_HOME)/include/dcps/C++/SACPP" -I"$(SAL_HOME)/include" -I../../SALSubsys/cpp/src -I../../../SALSubsys/labview -I../cpp -I../../../SALSubsys/cpp -I/usr/local/./natinst/$(LVVERSION)/cintools #-DSAL_SUBSYSTEM_ID_IS_KEYED
+ LD            = $(CXX) $(CCFLAGS) $(CPPFLAGS)
+@@ -49,8 +47,6 @@ LINK2.cc       = $(CXX) $(EXEFLAGS)
+ EXPORTFLAGS   = 
+ endif
+ ifeq ($(CFG), Debug)
+-CC            = gcc
+-CXX           = g++
+ LD            = $(CXX) $(CCFLAGS) $(CPPFLAGS)
+ AR            = ar
+ PICFLAGS      = -fPIC
+diff --git a/lsstsal/scripts/code/templates/deprecated/Makefile.sacpp_SAL_pub.template b/lsstsal/scripts/code/templates/deprecated/Makefile.sacpp_SAL_pub.template
+index bdc99e4b..67ba3622 100644
+--- a/lsstsal/scripts/code/templates/deprecated/Makefile.sacpp_SAL_pub.template
++++ b/lsstsal/scripts/code/templates/deprecated/Makefile.sacpp_SAL_pub.template
+@@ -4,8 +4,6 @@
+ CFG = Release
+ 
+ ifeq ($(CFG), Release)
+-CC            = gcc
+-CXX           = g++
+ LD            = $(CXX) $(CCFLAGS) $(CPPFLAGS)
+ AR            = ar
+ PICFLAGS      = -fPIC
+@@ -40,8 +38,6 @@ LINK.cc       = $(LD) $(LDFLAGS)
+ EXPORTFLAGS   = 
+ endif
+ ifeq ($(CFG), Debug)
+-CC            = gcc
+-CXX           = g++
+ LD            = $(CXX) $(CCFLAGS) $(CPPFLAGS)
+ AR            = ar
+ PICFLAGS      = -fPIC
+diff --git a/lsstsal/scripts/code/templates/deprecated/Makefile.sacpp_SAL_readers.template b/lsstsal/scripts/code/templates/deprecated/Makefile.sacpp_SAL_readers.template
+index e1013b13..c2935947 100644
+--- a/lsstsal/scripts/code/templates/deprecated/Makefile.sacpp_SAL_readers.template
++++ b/lsstsal/scripts/code/templates/deprecated/Makefile.sacpp_SAL_readers.template
+@@ -4,8 +4,6 @@
+ CFG = Release
+ 
+ ifeq ($(CFG), Release)
+-CC            = gcc
+-CXX           = g++
+ LD            = $(CXX) $(CCFLAGS) $(CPPFLAGS)
+ AR            = ar
+ PICFLAGS      = -fPIC
+@@ -46,8 +44,6 @@ LINK.cc       = $(LD) $(LDFLAGS)
+ EXPORTFLAGS   = 
+ endif
+ ifeq ($(CFG), Debug)
+-CC            = gcc
+-CXX           = g++
+ LD            = $(CXX) $(CCFLAGS) $(CPPFLAGS)
+ AR            = ar
+ PICFLAGS      = -fPIC
+diff --git a/lsstsal/scripts/code/templates/deprecated/Makefile.sacpp_SAL_sub.template b/lsstsal/scripts/code/templates/deprecated/Makefile.sacpp_SAL_sub.template
+index 62027733..37546656 100644
+--- a/lsstsal/scripts/code/templates/deprecated/Makefile.sacpp_SAL_sub.template
++++ b/lsstsal/scripts/code/templates/deprecated/Makefile.sacpp_SAL_sub.template
+@@ -4,8 +4,6 @@
+ CFG = Release
+ 
+ ifeq ($(CFG), Release)
+-CC            = gcc
+-CXX           = g++
+ LD            = $(CXX) $(CCFLAGS) $(CPPFLAGS)
+ AR            = ar
+ PICFLAGS      = -fPIC
+@@ -40,8 +38,6 @@ LINK.cc       = $(LD) $(LDFLAGS)
+ EXPORTFLAGS   = 
+ endif
+ ifeq ($(CFG), Debug)
+-CC            = gcc
+-CXX           = g++
+ LD            = $(CXX) $(CCFLAGS) $(CPPFLAGS)
+ AR            = ar
+ PICFLAGS      = -fPIC
+diff --git a/lsstsal/scripts/code/templates/deprecated/Makefile.sacpp_SAL_testcommands.template b/lsstsal/scripts/code/templates/deprecated/Makefile.sacpp_SAL_testcommands.template
+index ea4fae9a..7cf68a2c 100644
+--- a/lsstsal/scripts/code/templates/deprecated/Makefile.sacpp_SAL_testcommands.template
++++ b/lsstsal/scripts/code/templates/deprecated/Makefile.sacpp_SAL_testcommands.template
+@@ -4,8 +4,6 @@
+ CFG = Release
+ 
+ ifeq ($(CFG), Release)
+-CC            = gcc
+-CXX           = g++
+ LD            = $(CXX) $(CCFLAGS) $(CPPFLAGS)
+ AR            = ar
+ PICFLAGS      = -fPIC
+@@ -39,8 +37,6 @@ LINK.cc       = $(LD) $(LDFLAGS)
+ EXPORTFLAGS   = 
+ endif
+ ifeq ($(CFG), Debug)
+-CC            = gcc
+-CXX           = g++
+ LD            = $(CXX) $(CCFLAGS) $(CPPFLAGS)
+ AR            = ar
+ PICFLAGS      = -fPIC
+diff --git a/lsstsal/scripts/code/templates/deprecated/Makefile.sacpp_SAL_testevents.template b/lsstsal/scripts/code/templates/deprecated/Makefile.sacpp_SAL_testevents.template
+index 8b2ff861..ff4f6fad 100644
+--- a/lsstsal/scripts/code/templates/deprecated/Makefile.sacpp_SAL_testevents.template
++++ b/lsstsal/scripts/code/templates/deprecated/Makefile.sacpp_SAL_testevents.template
+@@ -4,8 +4,6 @@
+ CFG = Release
+ 
+ ifeq ($(CFG), Release)
+-CC            = gcc
+-CXX           = g++
+ LD            = $(CXX) $(CCFLAGS) $(CPPFLAGS)
+ AR            = ar
+ PICFLAGS      = -fPIC
+@@ -39,8 +37,6 @@ LINK.cc       = $(LD) $(LDFLAGS)
+ EXPORTFLAGS   = 
+ endif
+ ifeq ($(CFG), Debug)
+-CC            = gcc
+-CXX           = g++
+ LD            = $(CXX) $(CCFLAGS) $(CPPFLAGS)
+ AR            = ar
+ PICFLAGS      = -fPIC
+diff --git a/lsstsal/scripts/code/templates/deprecated/Makefile.sacpp_SAL_types.template b/lsstsal/scripts/code/templates/deprecated/Makefile.sacpp_SAL_types.template
+index 8ac90c1c..4e22dd54 100644
+--- a/lsstsal/scripts/code/templates/deprecated/Makefile.sacpp_SAL_types.template
++++ b/lsstsal/scripts/code/templates/deprecated/Makefile.sacpp_SAL_types.template
+@@ -6,8 +6,6 @@ CFG = Release
+ MKDIR         = mkdir -p
+ 
+ ifeq ($(CFG), Release)
+-CC            = gcc
+-CXX           = g++
+ LD            = $(CXX) $(CCFLAGS) $(CPPFLAGS)
+ AR            = ar
+ PICFLAGS      = -fPIC
+@@ -45,8 +43,6 @@ DYNAMICFLAGS  = -DOSPL_BUILDEXAMPLE_LIB
+ EXPORTFLAGS   = $(DYNAMICFLAGS)
+ endif
+ ifeq ($(CFG), Debug)
+-CC            = gcc
+-CXX           = g++
+ LD            = $(CXX) $(CCFLAGS) $(CPPFLAGS)
+ AR            = ar
+ PICFLAGS      = -fPIC
+diff --git a/lsstsal/scripts/code/templates/deprecated/Makefile.sacpp_TestWithSalobj b/lsstsal/scripts/code/templates/deprecated/Makefile.sacpp_TestWithSalobj
+index 15dd496a..4e35b81d 100644
+--- a/lsstsal/scripts/code/templates/deprecated/Makefile.sacpp_TestWithSalobj
++++ b/lsstsal/scripts/code/templates/deprecated/Makefile.sacpp_TestWithSalobj
+@@ -1,8 +1,6 @@
+ #----------------------------------------------------------------------------
+ #       Macros
+ #----------------------------------------------------------------------------
+-CC            = gcc
+-CXX           = g++
+ CPPFLAGS      = $(PICFLAGS) $(GENFLAGS) $(SAL_CPPFLAGS) -Wno-write-strings -std=c++11 -D_REENTRANT -Wall -I"." -I"$(OSPL_HOME)/examples/include" -I"$(OSPL_HOME)/examples" -I"$(OSPL_HOME)/include" -I"$(OSPL_HOME)/include/sys" -I"$(OSPL_HOME)/include/dcps/C++/SACPP" -I"$(SAL_HOME)/include" -I../../../Test/cpp/src -I../../../Test/cpp -DSAL_SUBSYSTEM_ID_IS_KEYED
+ LD            = $(CXX) $(CCFLAGS) $(CPPFLAGS)
+ AR            = ar
+diff --git a/lsstsal/scripts/deprecated/gencommandtestssinglefile.tcl b/lsstsal/scripts/deprecated/gencommandtestssinglefile.tcl
+index 3c5e38c9..8858fcc2 100644
+--- a/lsstsal/scripts/deprecated/gencommandtestssinglefile.tcl
++++ b/lsstsal/scripts/deprecated/gencommandtestssinglefile.tcl
+@@ -190,8 +190,6 @@ global SYSDIC
+     puts $file_writer "#----------------------------------------------------------------------------"
+     puts $file_writer "CFG = Release"
+     puts $file_writer "ifeq (\$(CFG), Release)"
+-    puts $file_writer "CC            = gcc"
+-    puts $file_writer "CXX           = g++"
+     puts $file_writer "LD            = \$(CXX) \$(CCFLAGS) \$(CPPFLAGS)"
+     puts $file_writer "AR            = ar"
+     puts $file_writer "PICFLAGS      = -fPIC"
+diff --git a/lsstsal/scripts/deprecated/geneventtestssinglefile.tcl b/lsstsal/scripts/deprecated/geneventtestssinglefile.tcl
+index 480483c7..ec24a9f2 100644
+--- a/lsstsal/scripts/deprecated/geneventtestssinglefile.tcl
++++ b/lsstsal/scripts/deprecated/geneventtestssinglefile.tcl
+@@ -184,8 +184,6 @@ global SYSDIC
+     puts $file_writer "CFG = Release"
+ 
+     puts $file_writer "ifeq (\$(CFG), Release)"
+-    puts $file_writer "CC            = gcc"
+-    puts $file_writer "CXX           = g++"
+     puts $file_writer "LD            = \$(CXX) \$(CCFLAGS) \$(CPPFLAGS)"
+     puts $file_writer "AR            = ar"
+     puts $file_writer "PICFLAGS      = -fPIC"
+diff --git a/lsstsal/scripts/deprecated/gentelemetrytestssinglefile.tcl b/lsstsal/scripts/deprecated/gentelemetrytestssinglefile.tcl
+index 9d783839..69c46d08 100644
+--- a/lsstsal/scripts/deprecated/gentelemetrytestssinglefile.tcl
++++ b/lsstsal/scripts/deprecated/gentelemetrytestssinglefile.tcl
+@@ -193,8 +193,6 @@ proc insertTelemetryMakeFile { subsys file_writer } {
+     puts $file_writer "CFG = Release"
+ 
+     puts $file_writer "ifeq (\$(CFG), Release)"
+-    puts $file_writer "CC            = gcc"
+-    puts $file_writer "CXX           = g++"
+     puts $file_writer "LD            = \$(CXX) \$(CCFLAGS) \$(CPPFLAGS)"
+     puts $file_writer "AR            = ar"
+     puts $file_writer "PICFLAGS      = -fPIC"
+diff --git a/lsstsal/scripts/gencommandtestssinglefileKafka.tcl b/lsstsal/scripts/gencommandtestssinglefileKafka.tcl
+index b06af654..3f9d40ba 100644
+--- a/lsstsal/scripts/gencommandtestssinglefileKafka.tcl
++++ b/lsstsal/scripts/gencommandtestssinglefileKafka.tcl
+@@ -204,8 +204,6 @@ global SYSDIC
+     puts $file_writer "#----------------------------------------------------------------------------"
+     puts $file_writer "CFG = Release"
+     puts $file_writer "ifeq (\$(CFG), Release)"
+-    puts $file_writer "CC            = gcc"
+-    puts $file_writer "CXX           = g++"
+     puts $file_writer "LD            = \$(CXX) \$(CCFLAGS) \$(CPPFLAGS)"
+     puts $file_writer "AR            = ar"
+     puts $file_writer "PICFLAGS      = -fPIC"
+diff --git a/lsstsal/scripts/geneventtestssinglefileKafka.tcl b/lsstsal/scripts/geneventtestssinglefileKafka.tcl
+index 570b6d8b..ec6fae4c 100644
+--- a/lsstsal/scripts/geneventtestssinglefileKafka.tcl
++++ b/lsstsal/scripts/geneventtestssinglefileKafka.tcl
+@@ -179,8 +179,6 @@ global SYSDIC
+     puts $file_writer "CFG = Release"
+ 
+     puts $file_writer "ifeq (\$(CFG), Release)"
+-    puts $file_writer "CC            = gcc"
+-    puts $file_writer "CXX           = g++"
+     puts $file_writer "LD            = \$(CXX) \$(CCFLAGS) \$(CPPFLAGS)"
+     puts $file_writer "AR            = ar"
+     puts $file_writer "PICFLAGS      = -fPIC"
+diff --git a/lsstsal/scripts/gentelemetrytestssinglefileKafka.tcl b/lsstsal/scripts/gentelemetrytestssinglefileKafka.tcl
+index d2527f22..9ca22fed 100644
+--- a/lsstsal/scripts/gentelemetrytestssinglefileKafka.tcl
++++ b/lsstsal/scripts/gentelemetrytestssinglefileKafka.tcl
+@@ -197,8 +197,6 @@ proc insertTelemetryMakeFile { subsys file_writer } {
+     puts $file_writer "CFG = Release"
+ 
+     puts $file_writer "ifeq (\$(CFG), Release)"
+-    puts $file_writer "CC            = gcc"
+-    puts $file_writer "CXX           = g++"
+     puts $file_writer "LD            = \$(CXX) \$(CCFLAGS) \$(CPPFLAGS)"
+     puts $file_writer "AR            = ar"
+     puts $file_writer "PICFLAGS      = -fPIC"

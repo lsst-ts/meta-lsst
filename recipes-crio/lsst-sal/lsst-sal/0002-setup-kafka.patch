@@ -1,0 +1,64 @@
+diff --git a/setupKafka.env b/setupKafka.env
+index 10e1fd25..b39508b9 100755
+--- a/setupKafka.env
++++ b/setupKafka.env
+@@ -10,25 +10,9 @@ export BOOST_RELEASE=1.78
+ export JDK_RELEASE=17
+ 
+ 
+-if [ -z "$LSST_SDK_INSTALL" ]; then
+-  export LSST_SDK_INSTALL=/opt/lsst/tssw/ts_sal
+-fi
+-
+-if [ -z "$LSST_SAL_PREFIX" ]; then
+-  export LSST_SAL_PREFIX=/opt/lsst/ts_sal
+-fi
+-
+-if [ -z "$LSST_KAFKA_CLASSDIR" ]; then
+-  export LSST_KAFKA_CLASSDIR=$LSST_SAL_PREFIX/lib
+-fi
+-
+-BS_DIRNAME=$(dirname $BASH_SOURCE)
+-if [ $BS_DIRNAME = "." ]; then
+-  export LSST_SDK_INSTALL=${LSST_SDK_INSTALL:=$(pwd)}
+-else
+-  export LSST_SDK_INSTALL=${LSST_SDK_INSTALL:=$(pwd)/${BS_DIRNAME}}
+-fi
+-
++export LSST_SDK_INSTALL=${LSST_SDK_INSTALL:="/opt/lsst/tssw/ts_sal"}
++export LSST_SAL_PREFIX=${LSST_SAL_PREFIX:="/opt/lsst/ts_sal"}
++export LSST_KAFKA_CLASSDIR=${LSST_KAFKA_CLASSDIR:="$LSST_SAL_PREFIX/lib"}
+ 
+ echo "LSST_SDK_INSTALL $LSST_SDK_INSTALL"
+ 
+@@ -36,7 +20,7 @@ export SAL_HOME=$LSST_SDK_INSTALL/lsstsal
+ export SAL_WORK_DIR=$LSST_SDK_INSTALL/test
+ 
+ export SAL_CPPFLAGS=-m64
+-source $SAL_HOME/salenv.sh
++. $SAL_HOME/salenv.sh
+ 
+ if [ -z "$JAVA_HOME" ]; then
+   export JAVA_HOME=/usr/lib/jvm/java-17-zulu-openjdk-jdk
+@@ -50,7 +34,7 @@ if [ -d "/usr/lib64/boost${BOOST_RELEASE}" ]; then
+ fi
+ export PATH=$JAVA_HOME/bin:${LSST_SAL_PREFIX}/bin:${LSST_SDK_INSTALL}/bin:${PATH}
+ 
+-export LSST_KAFKA_IP=`ip route get 1 | awk '{print $7;exit}'`
++export LSST_KAFKA_IP=127.0.0.1
+ export LSST_KAFKA_LOCAL_SCHEMAS=${LSST_SAL_PREFIX}
+ export OSPL_RELEASE=0.0.0
+ export KAFKA_RELEASE=7.6
+@@ -65,10 +49,8 @@ export LSST_TOPIC_SUBNAME=sal
+ export AVRO_CLASSPATH=lsst/$LSST_TOPIC_SUBNAME
+ 
+ mkdir -p $LSST_SDK_INSTALL/lsstsal/lib
+-pushd $LSST_SDK_INSTALL
+-sal_version=`git describe --tags --dirty`
+-popd
+-export SAL_VERSION=$sal_version
++cd $LSST_SDK_INSTALL
++export SAL_VERSION=$(cat $LSST_SDK_INSTALL/version)
+ echo "LSST middleware toolset environment "$sal_version" (Kafka) is configured."
+ echo "LSST_SDK_INSTALL=$LSST_SDK_INSTALL"
+ 
