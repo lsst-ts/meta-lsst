@@ -27,6 +27,8 @@ do_compile[noexec] = "1"
 LSST_SDK_INSTALL = "/opt/lsst/tssw/ts_sal"
 LSST_SAL_PREFIX = "/opt/lsst/ts_sal"
 
+SYSROOT_DIRS += "/opt/lsst"
+
 do_install() {
   cd ${S} && echo $(git describe --tags --dirty) > "version"
 
