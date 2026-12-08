@@ -1,0 +1,912 @@
+Removes astropy dependency. Gemini AI generated replacement
+of astropy.units.Quantity - as compiling astropy will be too
+difficult, and it works only for unit string verification.
+
+diff --git a/pyproject.toml b/pyproject.toml
+index c26ef2fb..f94e1619 100644
+--- a/pyproject.toml
++++ b/pyproject.toml
+@@ -9,7 +9,7 @@ license = { text = "GPL" }
+ classifiers = [ "Programming Language :: Python :: 3" ]
+ dynamic = [ "version" ]
+ dependencies = [
+-  "astropy", "lxml", "fastavro"
++  "lxml", "fastavro"
+ ]
+ 
+ [project.urls]
+@@ -26,7 +26,7 @@ dev = [
+   "documenteer[guide]>=2.3", "sphinx-jsonschema", "ltd-conveyor"
+ ]
+ test = [
+-  "astropy", "lxml"
++  "lxml"
+ ]
+ 
+ [tools.setuptools]
+diff --git a/python/lsst/ts/xml/__init__.py b/python/lsst/ts/xml/__init__.py
+index a296b280..6bf6f610 100644
+--- a/python/lsst/ts/xml/__init__.py
++++ b/python/lsst/ts/xml/__init__.py
+@@ -33,4 +33,5 @@ from .generate_csv_table import *
+ from .generate_sal_generics_doc import *
+ from .generate_subsystems_doc import *
+ from .testutils import *
++from .units import Quantity
+ from .utils import *
+diff --git a/python/lsst/ts/xml/testutils.py b/python/lsst/ts/xml/testutils.py
+index 87dd8c2b..98f93bc1 100644
+--- a/python/lsst/ts/xml/testutils.py
++++ b/python/lsst/ts/xml/testutils.py
+@@ -21,8 +21,7 @@
+ 
+ import pathlib
+ 
+-import astropy.units
+-from lsst.ts.xml import utils
++from lsst.ts.xml import units, utils
+ 
+ """This library defines common variables and functions used by the various
+ XML test suite generator scripts.
+@@ -412,7 +411,7 @@ def check_unit(unit_str: str) -> None:
+         raise TypeError(f"Units={unit_str!r} cannot be a number")
+ 
+     try:
+-        return astropy.units.Quantity(1, unit_str)
++        return units.Quantity(1, unit_str)
+     except ValueError:
+         raise ValueError(f"Units={unit_str!r} is not a valid unit.")
+     except Exception as e:
+diff --git a/python/lsst/ts/xml/units.py b/python/lsst/ts/xml/units.py
+new file mode 100644
+index 00000000..f54f8840
+--- /dev/null
++++ b/python/lsst/ts/xml/units.py
+@@ -0,0 +1,809 @@
++# This file is part of ts_xml.
++#
++# Developed for the Vera C. Rubin Observatory Telescope and Site Systems.
++# This product includes software developed by the LSST Project
++# (https://www.lsst.org).
++# See the COPYRIGHT file at the top-level directory of this distribution
++# for details of code ownership.
++#
++# This program is free software: you can redistribute it and/or modify
++# it under the terms of the GNU General Public License as published by
++# the Free Software Foundation, either version 3 of the License, or
++# (at your option) any later version.
++#
++# This program is distributed in the hope that it will be useful,
++# but WITHOUT ANY WARRANTY; without even the implied warranty of
++# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
++# GNU General Public License for more details.
++#
++# You should have received a copy of the GNU General Public License
++# along with this program. If not, see <https://www.gnu.org/licenses/>.
++
++import math
++import operator
++import re
++from typing import Any, Callable, Dict, Optional, Tuple, Union, cast
++
++# SI Prefixes: prefix -> multiplier
++SI_PREFIXES: Dict[str, float] = {
++    "quetta": 1e30,
++    "ronna": 1e27,
++    "yotta": 1e24,
++    "zetta": 1e21,
++    "exa": 1e18,
++    "peta": 1e15,
++    "tera": 1e12,
++    "giga": 1e9,
++    "mega": 1e6,
++    "kilo": 1e3,
++    "hecto": 1e2,
++    "deca": 1e1,
++    "deci": 1e-1,
++    "centi": 1e-2,
++    "milli": 1e-3,
++    "micro": 1e-6,
++    "nano": 1e-9,
++    "pico": 1e-12,
++    "femto": 1e-15,
++    "atto": 1e-18,
++    "zepto": 1e-21,
++    "yocto": 1e-24,
++    "ronto": 1e-27,
++    "quecto": 1e-30,
++}
++
++# Short SI Prefix symbols -> multiplier
++SHORT_PREFIXES: Dict[str, float] = {
++    "Q": 1e30,
++    "R": 1e27,
++    "Y": 1e24,
++    "Z": 1e21,
++    "E": 1e18,
++    "P": 1e15,
++    "T": 1e12,
++    "G": 1e9,
++    "M": 1e6,
++    "k": 1e3,
++    "h": 1e2,
++    "da": 1e1,
++    "d": 1e-1,
++    "c": 1e-2,
++    "m": 1e-3,
++    "u": 1e-6,
++    "µ": 1e-6,
++    "n": 1e-9,
++    "p": 1e-12,
++    "f": 1e-15,
++    "a": 1e-18,
++    "z": 1e-21,
++    "y": 1e-24,
++    "r": 1e-27,
++    "q": 1e-30,
++}
++
++# Dimensional vector signature: (Length, Mass, Time, Angle, Current, Temp,
++# Amount, Lum)
++Dimension = Tuple[int, int, int, int, int, int, int, int]
++DIM_NONE: Dimension = (0, 0, 0, 0, 0, 0, 0, 0)
++DIM_TEMP: Dimension = (0, 0, 0, 0, 0, 1, 0, 0)
++
++
++def _add_dims(d1: Dimension, d2: Dimension) -> Dimension:
++    return (
++        d1[0] + d2[0],
++        d1[1] + d2[1],
++        d1[2] + d2[2],
++        d1[3] + d2[3],
++        d1[4] + d2[4],
++        d1[5] + d2[5],
++        d1[6] + d2[6],
++        d1[7] + d2[7],
++    )
++
++
++def _sub_dims(d1: Dimension, d2: Dimension) -> Dimension:
++    return (
++        d1[0] - d2[0],
++        d1[1] - d2[1],
++        d1[2] - d2[2],
++        d1[3] - d2[3],
++        d1[4] - d2[4],
++        d1[5] - d2[5],
++        d1[6] - d2[6],
++        d1[7] - d2[7],
++    )
++
++
++def _scale_dims(d: Dimension, power: int) -> Dimension:
++    return (
++        d[0] * power,
++        d[1] * power,
++        d[2] * power,
++        d[3] * power,
++        d[4] * power,
++        d[5] * power,
++        d[6] * power,
++        d[7] * power,
++    )
++
++
++class UnitConversionError(ValueError):
++    """Raised when attempting operations or conversions between incompatible
++    units."""
++
++    pass
++
++
++class Unit:
++    """Represents a physical unit with scale, optional affine offset (to SI),
++    and dimensions."""
++
++    def __init__(
++        self, name: str, scale: float, dims: Dimension, offset: float = 0.0
++    ) -> None:
++        self.name = name
++        self.scale = float(scale)
++        self.dims = dims
++        self.offset = float(offset)  # SI_value = (unit_value * scale) + offset
++
++    @property
++    def is_affine(self) -> bool:
++        return self.offset != 0.0
++
++    def mul_unit(self, other: "Unit") -> "Unit":
++        if (
++            self.dims == DIM_NONE
++            and self.scale == 1.0
++            and not self.is_affine
++            and not self.name
++        ):
++            return other
++        if (
++            other.dims == DIM_NONE
++            and other.scale == 1.0
++            and not other.is_affine
++            and not other.name
++        ):
++            return self
++        new_dims = _add_dims(self.dims, other.dims)
++        new_name = self._format_compound_name(self.name, other.name, "*")
++        return Unit(new_name, self.scale * other.scale, new_dims, offset=0.0)
++
++    def div_unit(self, other: "Unit") -> "Unit":
++        if (
++            other.dims == DIM_NONE
++            and other.scale == 1.0
++            and not other.is_affine
++            and not other.name
++        ):
++            return self
++        new_dims = _sub_dims(self.dims, other.dims)
++        new_name = self._format_compound_name(self.name, other.name, "/")
++        return Unit(new_name, self.scale / other.scale, new_dims, offset=0.0)
++
++    def __mul__(self, other: Union["Unit", float, int]) -> Union["Unit", "Quantity"]:
++        if isinstance(other, Unit):
++            return self.mul_unit(other)
++        if isinstance(other, (int, float)):
++            return Quantity(other, self)
++        return NotImplemented
++
++    def __rmul__(self, other: Union[float, int]) -> "Quantity":
++        if isinstance(other, (int, float)):
++            return Quantity(other, self)
++        return NotImplemented
++
++    def __truediv__(
++        self, other: Union["Unit", float, int]
++    ) -> Union["Unit", "Quantity"]:
++        if isinstance(other, Unit):
++            return self.div_unit(other)
++        if isinstance(other, (int, float)):
++            return Quantity(1.0 / other, self)
++        return NotImplemented
++
++    def __rtruediv__(self, other: Union[float, int]) -> "Quantity":
++        if isinstance(other, (int, float)):
++            return Quantity(other, self**-1)
++        return NotImplemented
++
++    def __pow__(self, power: int) -> "Unit":
++        if not isinstance(power, int):
++            raise TypeError("Unit exponents must be integers.")
++        if power == 1:
++            return self
++        if power == 0:
++            return Unit("", 1.0, DIM_NONE)
++        new_dims = _scale_dims(self.dims, power)
++        new_name = (
++            f"({self.name})^{power}"
++            if ("*" in self.name or "/" in self.name)
++            else f"{self.name}^{power}"
++        )
++        return Unit(new_name, self.scale**power, new_dims, offset=0.0)
++
++    def is_equivalent(self, other: "Unit") -> bool:
++        return self.dims == other.dims
++
++    @staticmethod
++    def _format_compound_name(n1: str, n2: str, op: str) -> str:
++        if not n1:
++            return n2 if op == "*" else f"1/{n2}"
++        if not n2:
++            return n1
++        return f"{n1}{op}{n2}"
++
++    def __eq__(self, other: Any) -> bool:
++        if not isinstance(other, Unit):
++            return False
++        return (
++            self.dims == other.dims
++            and math.isclose(self.scale, other.scale, rel_tol=1e-12)
++            and math.isclose(self.offset, other.offset, abs_tol=1e-12)
++        )
++
++    def __repr__(self) -> str:
++        return f"Unit('{self.name}')"
++
++    def __str__(self) -> str:
++        return self.name
++
++
++class UnitRegistry:
++    """Registry managing SI, imperial, astronomy/detector units, affine
++    temperatures, and prefix resolution."""
++
++    def __init__(self) -> None:
++        self._units: Dict[str, Unit] = {}
++        self._prefixable: set[str] = set()
++        self._register_defaults()
++
++    def register(
++        self,
++        name: str,
++        scale: float,
++        dims: Dimension,
++        prefixable: bool = False,
++        aliases: Tuple[str, ...] = (),
++        offset: float = 0.0,
++    ) -> None:
++        unit = Unit(name, scale, dims, offset=offset)
++        self._units[name] = unit
++        if prefixable and offset == 0.0:
++            self._prefixable.add(name)
++        for alias in aliases:
++            self._units[alias] = unit
++            if prefixable and offset == 0.0:
++                self._prefixable.add(alias)
++
++    def _register_defaults(self) -> None:
++        # Dimensionless, Detector & Astronomical Counting Units
++        self.register("", 1.0, DIM_NONE, aliases=("dimensionless", "one"))
++        self.register("percent", 0.01, DIM_NONE, aliases=("%",))
++        self.register("count", 1.0, DIM_NONE, prefixable=True, aliases=("ct", "counts"))
++        self.register("adu", 1.0, DIM_NONE, prefixable=True, aliases=("ADU",))
++        self.register(
++            "mag", 1.0, DIM_NONE, prefixable=True, aliases=("magnitude", "mags")
++        )
++        self.register(
++            "pixel", 1.0, DIM_NONE, prefixable=True, aliases=("pix", "pixels")
++        )
++        self.register(
++            "electron", 1.0, DIM_NONE, prefixable=True, aliases=("e", "electrons")
++        )
++
++        # Information / Data Units
++        self.register("byte", 1.0, DIM_NONE, prefixable=True, aliases=("B", "bytes"))
++        self.register("bit", 0.125, DIM_NONE, prefixable=True, aliases=("b", "bits"))
++        self.register("Gibyte", 1024.0**3, DIM_NONE, aliases=("GiB",))
++        self.register("Mibyte", 1024.0**2, DIM_NONE, aliases=("MiB",))
++        self.register("Kibyte", 1024.0, DIM_NONE, aliases=("KiB",))
++
++        # SI Base Units: (L, M, T, Angle, I, Temp, N, J)
++        self.register(
++            "meter",
++            1.0,
++            (1, 0, 0, 0, 0, 0, 0, 0),
++            prefixable=True,
++            aliases=("m", "metre", "Meter"),
++        )
++        self.register(
++            "gram",
++            1e-3,
++            (0, 1, 0, 0, 0, 0, 0, 0),
++            prefixable=True,
++            aliases=("g", "Gram"),
++        )
++        self.register(
++            "second",
++            1.0,
++            (0, 0, 1, 0, 0, 0, 0, 0),
++            prefixable=True,
++            aliases=("s", "sec", "seconds", "Second"),
++        )
++        self.register(
++            "ampere",
++            1.0,
++            (0, 0, 0, 0, 1, 0, 0, 0),
++            prefixable=True,
++            aliases=("A", "amp", "Ampere"),
++        )
++        self.register(
++            "kelvin", 1.0, DIM_TEMP, prefixable=True, aliases=("K", "deg_K", "Kelvin")
++        )
++        self.register(
++            "mole",
++            1.0,
++            (0, 0, 0, 0, 0, 0, 1, 0),
++            prefixable=True,
++            aliases=("mol", "Mole"),
++        )
++        self.register(
++            "candela",
++            1.0,
++            (0, 0, 0, 0, 0, 0, 0, 1),
++            prefixable=True,
++            aliases=("cd", "Candela"),
++        )
++
++        # Affine Temperature Units (SI_K = value * scale + offset)
++        self.register(
++            "deg_C", 1.0, DIM_TEMP, aliases=("celsius", "Celsius", "°C"), offset=273.15
++        )
++        self.register(
++            "deg_F",
++            5.0 / 9.0,
++            DIM_TEMP,
++            aliases=("fahrenheit", "Fahrenheit", "°F"),
++            offset=255.37222222222223,
++        )
++
++        # Derived SI & Pressure Units
++        self.register(
++            "hertz",
++            1.0,
++            (0, 0, -1, 0, 0, 0, 0, 0),
++            prefixable=True,
++            aliases=("Hz", "Hertz"),
++        )
++        self.register(
++            "newton",
++            1.0,
++            (1, 1, -2, 0, 0, 0, 0, 0),
++            prefixable=True,
++            aliases=("N", "Newton"),
++        )
++        self.register(
++            "pascal",
++            1.0,
++            (-1, 1, -2, 0, 0, 0, 0, 0),
++            prefixable=True,
++            aliases=("Pa", "Pascal"),
++        )
++        self.register(
++            "bar",
++            1e5,
++            (-1, 1, -2, 0, 0, 0, 0, 0),
++            prefixable=True,
++            aliases=("bars", "Bar"),
++        )
++        self.register(
++            "Torr",
++            101325.0 / 760.0,
++            (-1, 1, -2, 0, 0, 0, 0, 0),
++            prefixable=True,
++            aliases=("torr",),
++        )
++        self.register(
++            "joule",
++            1.0,
++            (2, 1, -2, 0, 0, 0, 0, 0),
++            prefixable=True,
++            aliases=("J", "Joule"),
++        )
++        self.register(
++            "watt",
++            1.0,
++            (2, 1, -3, 0, 0, 0, 0, 0),
++            prefixable=True,
++            aliases=("W", "Watt"),
++        )
++        self.register(
++            "volt",
++            1.0,
++            (2, 1, -3, 0, -1, 0, 0, 0),
++            prefixable=True,
++            aliases=("V", "Volt"),
++        )
++        self.register(
++            "ohm",
++            1.0,
++            (2, 1, -3, 0, -2, 0, 0, 0),
++            prefixable=True,
++            aliases=("Ohm", "Ω"),
++        )
++        self.register(
++            "coulomb",
++            1.0,
++            (0, 0, 1, 0, 1, 0, 0, 0),
++            prefixable=True,
++            aliases=("C", "Coulomb"),
++        )
++        self.register(
++            "liter",
++            1e-3,
++            (3, 0, 0, 0, 0, 0, 0, 0),
++            prefixable=True,
++            aliases=("L", "l", "litre", "Liter"),
++        )
++
++        # Common Scientific Length Aliases
++        self.register(
++            "micron", 1e-6, (1, 0, 0, 0, 0, 0, 0, 0), aliases=("microns", "µ")
++        )
++        self.register("angstrom", 1e-10, (1, 0, 0, 0, 0, 0, 0, 0), aliases=("AA", "Å"))
++
++        # Time Units (Julian year = 365.25 days, matching astropy.units.year)
++        self.register(
++            "minute", 60.0, (0, 0, 1, 0, 0, 0, 0, 0), aliases=("min", "minutes")
++        )
++        self.register(
++            "hour", 3600.0, (0, 0, 1, 0, 0, 0, 0, 0), aliases=("hr", "h", "hours")
++        )
++        self.register("day", 86400.0, (0, 0, 1, 0, 0, 0, 0, 0), aliases=("d", "days"))
++        self.register(
++            "year",
++            31557600.0,
++            (0, 0, 1, 0, 0, 0, 0, 0),
++            prefixable=True,
++            aliases=("yr", "years"),
++        )
++
++        # Angle & Angular Frequency Units
++        self.register(
++            "radian",
++            1.0,
++            (0, 0, 0, 1, 0, 0, 0, 0),
++            prefixable=True,
++            aliases=("rad", "radians"),
++        )
++        self.register(
++            "degree",
++            math.pi / 180.0,
++            (0, 0, 0, 1, 0, 0, 0, 0),
++            aliases=("deg", "degrees"),
++        )
++        self.register(
++            "arcminute",
++            math.pi / 10800.0,
++            (0, 0, 0, 1, 0, 0, 0, 0),
++            aliases=("arcmin",),
++        )
++        self.register(
++            "arcsecond",
++            math.pi / 648000.0,
++            (0, 0, 0, 1, 0, 0, 0, 0),
++            aliases=("arcsec",),
++        )
++        self.register(
++            "hourangle",
++            math.pi / 12.0,
++            (0, 0, 0, 1, 0, 0, 0, 0),
++            aliases=("ha", "hourangles"),
++        )
++        self.register(
++            "rpm", (2.0 * math.pi) / 60.0, (0, 0, -1, 1, 0, 0, 0, 0), aliases=("RPM",)
++        )
++
++        # Imperial & US Customary Length
++        self.register(
++            "inch", 0.0254, (1, 0, 0, 0, 0, 0, 0, 0), aliases=("in", "inches")
++        )
++        self.register("foot", 0.3048, (1, 0, 0, 0, 0, 0, 0, 0), aliases=("ft", "feet"))
++        self.register("yard", 0.9144, (1, 0, 0, 0, 0, 0, 0, 0), aliases=("yd", "yards"))
++        self.register(
++            "mile", 1609.344, (1, 0, 0, 0, 0, 0, 0, 0), aliases=("mi", "miles")
++        )
++        self.register("thou", 0.0000254, (1, 0, 0, 0, 0, 0, 0, 0), aliases=("mil",))
++
++        # Imperial & US Customary Mass
++        self.register(
++            "ounce", 0.028349523125, (0, 1, 0, 0, 0, 0, 0, 0), aliases=("oz", "ounces")
++        )
++        self.register(
++            "pound",
++            0.45359237,
++            (0, 1, 0, 0, 0, 0, 0, 0),
++            aliases=("lb", "lbs", "pounds"),
++        )
++        self.register("stone", 6.35029318, (0, 1, 0, 0, 0, 0, 0, 0), aliases=("st",))
++        self.register(
++            "ton", 907.18474, (0, 1, 0, 0, 0, 0, 0, 0), aliases=("short_ton",)
++        )
++
++        # Imperial / US Volume & Pressure
++        self.register(
++            "gallon",
++            0.003785411784,
++            (3, 0, 0, 0, 0, 0, 0, 0),
++            aliases=("gal", "gallons"),
++        )
++        self.register(
++            "pint", 0.000473176473, (3, 0, 0, 0, 0, 0, 0, 0), aliases=("pt", "pints")
++        )
++        self.register(
++            "pound_force", 4.4482216152605, (1, 1, -2, 0, 0, 0, 0, 0), aliases=("lbf",)
++        )
++        self.register("psi", 6894.757293168, (-1, 1, -2, 0, 0, 0, 0, 0))
++
++    def get(self, name: str) -> Unit:
++        name = name.strip()
++        if name in self._units:
++            return self._units[name]
++
++        for prefix, mult in SI_PREFIXES.items():
++            if name.startswith(prefix):
++                base_name = name[len(prefix) :]
++                if base_name in self._prefixable:
++                    base_unit = self._units[base_name]
++                    new_unit = Unit(name, base_unit.scale * mult, base_unit.dims)
++                    self._units[name] = new_unit
++                    return new_unit
++
++        for prefix, mult in SHORT_PREFIXES.items():
++            if name.startswith(prefix):
++                base_name = name[len(prefix) :]
++                if base_name in self._prefixable and len(base_name) <= 4:
++                    base_unit = self._units[base_name]
++                    new_unit = Unit(name, base_unit.scale * mult, base_unit.dims)
++                    self._units[name] = new_unit
++                    return new_unit
++
++        raise ValueError(f"Unknown unit: '{name}'")
++
++    @staticmethod
++    def _is_number(token: str) -> bool:
++        try:
++            float(token)
++            return True
++        except ValueError:
++            return False
++
++    def parse(self, expr: str) -> Unit:
++        """Parses single and compound unit strings."""
++        expr = expr.strip()
++        if not expr:
++            return self._units[""]
++
++        if expr in self._units:
++            return self._units[expr]
++
++        expr = expr.replace("**", "^")
++        expr = re.sub(r"(?<=[A-Za-z_µ°Ω%])\.(?=[A-Za-z_µ°Ω%])", " * ", expr)
++        expr = re.sub(r"([A-Za-z_µ°Ω%]+)([+-]?\d+)", r"\1^\2", expr)
++        expr = re.sub(r"(?<=[A-Za-z0-9_µ°Ω%])\s+(?=[A-Za-z0-9_µ°Ω%])", " * ", expr)
++
++        tokens = re.findall(r"[A-Za-z_µ°Ω%]+|[+-]?\d+(?:\.\d+)?|[\*/\^]", expr)
++        if not tokens:
++            raise ValueError(f"Invalid unit expression: '{expr}'")
++
++        result: Optional[Unit] = None
++        op = "*"
++        i = 0
++        while i < len(tokens):
++            tok = tokens[i]
++            if tok in ("*", "/"):
++                op = tok
++                i += 1
++            else:
++                if self._is_number(tok):
++                    val = float(tok)
++                    if i + 2 < len(tokens) and tokens[i + 1] == "^":
++                        val = val ** int(tokens[i + 2])
++                        i += 3
++                    else:
++                        i += 1
++                    unit = Unit("" if val == 1.0 else str(tok), val, DIM_NONE)
++                else:
++                    unit = self.get(tok)
++                    if i + 2 < len(tokens) and tokens[i + 1] == "^":
++                        power = int(tokens[i + 2])
++                        unit = unit**power
++                        i += 3
++                    else:
++                        i += 1
++
++                if result is None:
++                    result = unit if op == "*" else (unit**-1)
++                elif op == "*":
++                    result = result.mul_unit(unit)
++                elif op == "/":
++                    result = result.div_unit(unit)
++
++        return result if result is not None else self._units[""]
++
++    def __getattr__(self, name: str) -> Unit:
++        try:
++            return self.get(name)
++        except ValueError as exc:
++            raise AttributeError(f"UnitRegistry has no unit '{name}'") from exc
++
++
++class Quantity:
++    """Replacement for astropy.units.Quantity supporting arithmetic, prefixes,
++    and affine units."""
++
++    def __init__(self, value: Any, unit: Union[Unit, str] = "") -> None:
++        resolved_unit: Unit
++        if isinstance(unit, str):
++            resolved_unit = u.parse(unit)
++        elif isinstance(unit, Unit):
++            resolved_unit = unit
++        else:
++            raise TypeError(f"Expected Unit or str, got {type(unit)}")
++
++        self.value: Any
++        self.unit: Unit
++        if isinstance(value, Quantity):
++            converted = value.to(resolved_unit)
++            self.value = converted.value
++            self.unit = resolved_unit
++        else:
++            self.value = value
++            self.unit = resolved_unit
++
++    def to(self, target_unit: Union[Unit, str]) -> "Quantity":
++        """Convert quantity to an equivalent unit (handles both linear and
++        affine scales)."""
++        resolved_target: Unit
++        if isinstance(target_unit, str):
++            resolved_target = u.parse(target_unit)
++        elif isinstance(target_unit, Unit):
++            resolved_target = target_unit
++        else:
++            raise TypeError(f"Expected Unit or str, got {type(target_unit)}")
++
++        if not self.unit.is_equivalent(resolved_target):
++            raise UnitConversionError(
++                f"'{self.unit}' (dims={self.unit.dims}) and '{resolved_target}' "
++                f"(dims={resolved_target.dims}) are not convertible."
++            )
++
++        if self.unit.is_affine or resolved_target.is_affine:
++            si_val = (self.value * self.unit.scale) + self.unit.offset
++            target_val = (si_val - resolved_target.offset) / resolved_target.scale
++            return Quantity(target_val, resolved_target)
++
++        factor = self.unit.scale / resolved_target.scale
++        return Quantity(self.value * factor, resolved_target)
++
++    @property
++    def si(self) -> "Quantity":
++        """Convert quantity to coherent SI base units."""
++        si_names = ["m", "kg", "s", "rad", "A", "K", "mol", "cd"]
++        parts = []
++        for dim, name in zip(self.unit.dims, si_names):
++            if dim == 1:
++                parts.append(name)
++            elif dim != 0:
++                parts.append(f"{name}^{dim}")
++        si_expr = "*".join(parts) if parts else ""
++        si_unit = Unit(si_expr, 1.0, cast(Dimension, self.unit.dims))
++        si_val = (self.value * self.unit.scale) + self.unit.offset
++        return Quantity(si_val, si_unit)
++
++    def _add_sub(self, other: Any, op: Callable[[Any, Any], Any]) -> "Quantity":
++        if isinstance(other, Quantity):
++            if not self.unit.is_equivalent(other.unit):
++                raise UnitConversionError(
++                    f"Cannot combine '{self.unit}' and '{other.unit}'."
++                )
++            if self.unit.is_affine and not other.unit.is_affine:
++                delta_in_self = other.value * (other.unit.scale / self.unit.scale)
++                return Quantity(op(self.value, delta_in_self), self.unit)
++            if self.unit.is_affine or other.unit.is_affine:
++                raise UnitConversionError(
++                    f"Direct addition/subtraction between affine temperatures '{self.unit}' "
++                    f"and '{other.unit}' is ambiguous."
++                )
++            other_val = other.to(self.unit).value
++            return Quantity(op(self.value, other_val), self.unit)
++        if self.unit.dims == DIM_NONE:
++            return Quantity(
++                op(self.value * self.unit.scale, other), Unit("", 1.0, DIM_NONE)
++            )
++        raise UnitConversionError(
++            f"Cannot combine Quantity('{self.unit}') with dimensionless scalar."
++        )
++
++    def __add__(self, other: Any) -> "Quantity":
++        return self._add_sub(other, operator.add)
++
++    def __radd__(self, other: Any) -> "Quantity":
++        return self._add_sub(other, lambda a, b: operator.add(b, a))
++
++    def __sub__(self, other: Any) -> "Quantity":
++        return self._add_sub(other, operator.sub)
++
++    def __rsub__(self, other: Any) -> "Quantity":
++        return self._add_sub(other, lambda a, b: operator.sub(b, a))
++
++    def __mul__(self, other: Any) -> "Quantity":
++        if isinstance(other, Quantity):
++            return Quantity(self.value * other.value, self.unit.mul_unit(other.unit))
++        if isinstance(other, Unit):
++            return Quantity(self.value, self.unit.mul_unit(other))
++        return Quantity(self.value * other, self.unit)
++
++    def __rmul__(self, other: Any) -> "Quantity":
++        return self.__mul__(other)
++
++    def __truediv__(self, other: Any) -> "Quantity":
++        if isinstance(other, Quantity):
++            return Quantity(self.value / other.value, self.unit.div_unit(other.unit))
++        if isinstance(other, Unit):
++            return Quantity(self.value, self.unit.div_unit(other))
++        return Quantity(self.value / other, self.unit)
++
++    def __rtruediv__(self, other: Any) -> "Quantity":
++        if isinstance(other, Quantity):
++            return Quantity(other.value / self.value, other.unit.div_unit(self.unit))
++        return Quantity(other / self.value, self.unit**-1)
++
++    def __pow__(self, power: int) -> "Quantity":
++        return Quantity(self.value**power, self.unit**power)
++
++    def __neg__(self) -> "Quantity":
++        return Quantity(-self.value, self.unit)
++
++    def __pos__(self) -> "Quantity":
++        return Quantity(+self.value, self.unit)
++
++    def __abs__(self) -> "Quantity":
++        return Quantity(abs(self.value), self.unit)
++
++    def _compare(self, other: Any, op: Callable[[Any, Any], bool]) -> bool:
++        if isinstance(other, Quantity):
++            if not self.unit.is_equivalent(other.unit):
++                raise UnitConversionError(
++                    f"Cannot compare '{self.unit}' and '{other.unit}'."
++                )
++            return op(self.value, other.to(self.unit).value)
++        if self.unit.dims == DIM_NONE:
++            return op(self.value * self.unit.scale, other)
++        raise UnitConversionError(
++            f"Cannot compare Quantity('{self.unit}') with dimensionless scalar."
++        )
++
++    def __eq__(self, other: Any) -> bool:
++        try:
++            return (
++                math.isclose(self.value, other.to(self.unit).value, rel_tol=1e-12)
++                if isinstance(other, Quantity)
++                else False
++            )
++        except UnitConversionError:
++            return False
++
++    def __lt__(self, other: Any) -> bool:
++        return self._compare(other, operator.lt)
++
++    def __le__(self, other: Any) -> bool:
++        return self._compare(other, operator.le)
++
++    def __gt__(self, other: Any) -> bool:
++        return self._compare(other, operator.gt)
++
++    def __ge__(self, other: Any) -> bool:
++        return self._compare(other, operator.ge)
++
++    def __repr__(self) -> str:
++        unit_str = f" '{self.unit}'" if self.unit.name else ""
++        return f"<Quantity {self.value}{unit_str}>"
++
++    def __str__(self) -> str:
++        return f"{self.value} {self.unit}".strip()
++
++
++# Global unit namespace instance
++u = UnitRegistry()
+diff --git a/tests/test_Units.py b/tests/test_Units.py
+index 797917b3..9498f69b 100755
+--- a/tests/test_Units.py
++++ b/tests/test_Units.py
+@@ -24,23 +24,13 @@
+ import pathlib
+ import xml.etree.ElementTree as et
+ 
+-import astropy.constants
+-import astropy.units
+ import lsst.ts.xml as ts_xml
+ import pytest
++from lsst.ts.xml import Quantity
+ 
+ # These nonstandard units are explicitly allowed.
+ # Remove entries if and when astropy adds support for them.
+ NONSTANDARD_UNITS = {"unitless", "psia", "psig", "VA", "carousel steps", "in. H₂O"}
+-# Enable colloquial Imperial units.
+-astropy.units.imperial.enable()
+-# Add rpm and gpm (gallon/min).
+-rpm = astropy.units.def_unit("rpm", (astropy.units.cycle * 60) / astropy.units.s)
+-gpm = astropy.units.def_unit(
+-    "gallon/min", (astropy.units.imperial.gallon * 60) / astropy.units.s
+-)
+-g0 = astropy.units.def_unit("g0", astropy.constants.g0)
+-astropy.units.add_enabled_units([rpm, g0, gpm])
+ 
+ 
+ def check_for_issues(csc: str, topic: str) -> str:
+@@ -80,7 +70,7 @@ def test_units(xmlfile: pathlib.Path, csc: str, topic: str) -> None:
+         elif unit.text in NONSTANDARD_UNITS:
+             assert True
+         else:
+-            assert type(ts_xml.check_unit(unit.text)) is astropy.units.Quantity
++            assert type(ts_xml.check_unit(unit.text)) is Quantity
+             (f"Unit {unit.text!r} in {xmlfile.name} does not meet astropy standards.")
+ 
+ 
